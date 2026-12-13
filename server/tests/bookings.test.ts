@@ -360,3 +360,100 @@ describe("cancellation", () => {
     await stillConfirmed(Number.MAX_SAFE_INTEGER);
   });
 });
+const remove = () => api.delete(eventPath()).set("Authorization", admin);
+const add = (seats: number) =>
+  api
+    .post(eventPath() + "/add-seats")
+    .set("Authorization", admin)
+    .send({ seats });
+
+describe("safeguards", () => {
+  it("locks deletion, venue and start but permits price and name edits without rewriting history", async () => {
+    const id = await reserve();
+    for (const call of [
+      remove(),
+      edit({ venue: "Other hall" }),
+      edit({ dateTime: "2030-04-01T12:00:00Z" }),
+    ]) {
+      const { body } = await call.expect(409);
+      expect(body.error.code).toBe("EVENT_LOCKED");
+    }
+    await edit({ ticketPricePaise: 8000, name: "New name" }).expect(200);
+    await edit({ availableSeats: 99 }).expect(400);
+    expect(await stock()).toBe(1);
+    expect((await history()).body.data[0]).toMatchObject({
+      id,
+      unitPricePaise: 25000,
+      totalPricePaise: 50000,
+      event: { ticketPricePaise: 8000, venue: details.venue, dateTime: start },
+    });
+  });
+  it("permits changes and deletion after full cancellation and retains history", async () => {
+    const id = await reserve();
+    await cancel(id).expect(200);
+    await edit({ venue: "Other hall" }).expect(200);
+    await remove().expect(200);
+    const { body } = await history().expect(200);
+    expect(body.data[0]).toMatchObject({
+      id,
+      status: "cancelled",
+      event: { id: eventId, deletedAt: now },
+    });
+  });
+  it.each(["delete", "venue", "start"])(
+    "rechecks %s if booking commits between the admin read and write",
+    async (operation) => {
+      // Hold the first admin write at the driver boundary and let a real purchase commit.
+      const write = Event.collection.findOneAndUpdate.bind(Event.collection);
+      vi.spyOn(Event.collection, "findOneAndUpdate").mockImplementationOnce(
+        async (...args) => {
+          await book().expect(201);
+          return write(...args);
+        },
+      );
+      const change =
+        operation === "delete"
+          ? remove()
+          : edit(
+              operation === "venue"
+                ? { venue: "Elsewhere" }
+                : { dateTime: "2030-04-01T12:00:00Z" },
+            );
+      const { body } = await change.expect(409);
+      expect(body.error.code).toBe("EVENT_LOCKED");
+      await stillConfirmed();
+      expect(await Event.findById(eventId)).toMatchObject({
+        deletedAt: null,
+        venue: details.venue,
+        dateTime: new Date(start),
+      });
+    },
+  );
+  it("preserves inventory across a purchase, a cancellation and an increase", async () => {
+    const id = await reserve();
+    await Promise.all([
+      book(1, admin).expect(201),
+      cancel(id).expect(200),
+      add(8).expect(200),
+    ]);
+    expect(await stock()).toBe(10);
+    expect(
+      await rows().countDocuments({ status: "confirmed", tickets: 1 }),
+    ).toBe(1);
+    expect(
+      await rows().countDocuments({ status: "cancelled", tickets: 2 }),
+    ).toBe(1);
+  });
+  it("reserves capacity for every outstanding ticket and excludes cancelled tickets", async () => {
+    const id = await reserve();
+    const other = (await book(1, admin).expect(201)).body.data.id;
+    await cancel(other, admin).expect(200);
+    const max = Number.MAX_SAFE_INTEGER;
+    const overflow = await add(max - 2).expect(409);
+    expect(overflow.body.error.code).toBe("CAPACITY_OVERFLOW");
+    expect(await stock()).toBe(1);
+    await add(max - 3).expect(200);
+    await cancel(id).expect(200);
+    expect(await stock()).toBe(max);
+  });
+});
