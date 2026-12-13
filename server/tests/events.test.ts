@@ -346,3 +346,44 @@ describe("updates", () => {
     await edit(id, { dateTime: now }).expect(400);
   });
 });
+const remove = (id: string, token = admin) =>
+  api.delete(path + "/" + id).set("Authorization", token);
+describe("deletion", () => {
+  it("soft deletes once, hides the event everywhere and reserves its code", async () => {
+    const id = await createId();
+    const { body } = await remove(id).expect(200);
+    expect(body.data).toMatchObject({
+      id,
+      eventCode: details.eventCode,
+      deletedAt: now,
+    });
+    expect(await collection().findOne(byId(id))).toMatchObject({
+      deletedAt: new Date(now),
+      availableSeats: 30,
+    });
+    for (const suffix of ["", "/search", "/admin"]) {
+      await read(suffix, admin).expect(200, { data: [] });
+    }
+    await remove(id).expect(404);
+    await edit(id).expect(404);
+    const duplicate = await create({ eventCode: " live-1 " }).expect(409);
+    expect(duplicate.body.error.code).toBe("EVENT_CODE_TAKEN");
+    const another = await createId({ eventCode: "OTHER" });
+    await edit(another).expect(409);
+  });
+  it("rejects unauthorized deletions without changing the record", async () => {
+    const id = await createId();
+    await api.delete(path + "/" + id).expect(401);
+    await remove(id, member).expect(403);
+    expect(await collection().findOne(byId(id))).toMatchObject({
+      deletedAt: null,
+    });
+  });
+  it("validates the identifier and rejects missing events and unexpected bodies", async () => {
+    await remove("bad").expect(400);
+    const { body } = await remove(missing).expect(404);
+    expect(body.error.code).toBe("NOT_FOUND");
+    const id = await createId();
+    await remove(id).send({ force: true }).expect(400);
+  });
+});
