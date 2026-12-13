@@ -256,3 +256,93 @@ describe("discovery", () => {
     await read("/search").send({ name: "Jazz" }).expect(400);
   });
 });
+const missing = "ffffffffffffffffffffffff";
+async function createId(changes: object = {}): Promise<string> {
+  const { body } = await create(changes).expect(201);
+  return body.data.id;
+}
+const byId = (id: string) => ({ _id: new mongoose.Types.ObjectId(id) });
+const edit = (id: string, changes: object = {}, token = admin) =>
+  api
+    .put(path + "/" + id)
+    .set("Authorization", token)
+    .send({ ...details, ...changes });
+
+describe("updates", () => {
+  it("allows edits including the same normalized code and preserves inventory", async () => {
+    const id = await createId();
+    const changes = {
+      name: "Night Run",
+      venue: "Park",
+      category: "Sports",
+      dateTime: later,
+      ticketPricePaise: 100,
+    };
+    const { body } = await edit(id, {
+      ...changes,
+      eventCode: " live-1 ",
+    }).expect(200);
+    expect(body.data).toMatchObject({ ...input, ...changes, id });
+    expect(await collection().findOne(byId(id))).toMatchObject({
+      name: "Night Run",
+      availableSeats: 30,
+    });
+  });
+  it("rejects a conflicting normalized code without mutating either event", async () => {
+    const id = await createId();
+    await createId({ eventCode: "SECOND" });
+    const { body } = await edit(id, {
+      eventCode: " second ",
+      name: "Wrong",
+    }).expect(409);
+    expect(body.error.code).toBe("EVENT_CODE_TAKEN");
+    expect(await collection().findOne(byId(id))).toMatchObject({
+      eventCode: details.eventCode,
+      name: details.name,
+    });
+  });
+  it("checks authorization before inspecting an update", async () => {
+    await api.put(path + "/bad").expect(401);
+    await edit("bad", {}, member).expect(403);
+  });
+  it("rejects invalid ids, absent and soft-deleted records", async () => {
+    await edit("bad").expect(400);
+    await edit(missing).expect(404);
+    const id = await createId();
+    await collection().updateOne(byId(id), {
+      $set: { deletedAt: new Date(now) },
+    });
+    await edit(id).expect(404);
+  });
+  it("requires all details and blocks protected fields and invalid values", async () => {
+    const id = await createId();
+    await api
+      .put(path + "/" + id)
+      .set("Authorization", admin)
+      .send({ name: "Only name" })
+      .expect(400);
+    for (const invalid of [
+      { availableSeats: 200 },
+      { deletedAt: null },
+      { createdAt: now },
+      { _id: id },
+      { $inc: { availableSeats: 99 } },
+      { ticketPricePaise: 1.2 },
+      { dateTime: now },
+    ]) {
+      await edit(id, invalid).expect(400);
+    }
+    expect(await collection().findOne(byId(id))).toMatchObject({
+      availableSeats: 30,
+      ticketPricePaise: 25000,
+    });
+  });
+  it("allows a historical start to remain unchanged but rejects a new past start", async () => {
+    const id = await createId();
+    await collection().updateOne(byId(id), {
+      $set: { dateTime: new Date(past) },
+    });
+    await edit(id, { dateTime: past, name: "Archive" }).expect(200);
+    await edit(id, { dateTime: now }).expect(400);
+  });
+});
