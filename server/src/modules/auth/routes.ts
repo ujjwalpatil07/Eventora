@@ -1,9 +1,11 @@
-import { Router } from "express";
+import { HttpError } from "../../middleware/errors.js";
+import { User, publicUser } from "./user.js";
+import { Router, type RequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { credentialsSchema, signupSchema } from "./schemas.js";
 import { login, register } from "./service.js";
-import { jwtSettings, type JwtSettings } from "./tokens.js";
+import { bearerSubject, jwtSettings, type JwtSettings } from "./tokens.js";
 
 function limitAttempts() {
   return rateLimit({
@@ -39,3 +41,28 @@ export function authRoutes(settings?: JwtSettings) {
   });
   return routes;
 }
+
+declare module "express-serve-static-core" {
+  interface Request {
+    user?: ReturnType<typeof publicUser>;
+  }
+}
+
+export function authenticate(settings: JwtSettings): RequestHandler {
+  return async (req, _res, next) => {
+    const id = bearerSubject(req.get("Authorization"), settings);
+    const user = id ? await User.findById(id) : null;
+    if (!user)
+      throw new HttpError(401, "UNAUTHENTICATED", "Authentication required");
+    req.user = publicUser(user);
+    next();
+  };
+}
+
+export const requireAdmin: RequestHandler = (req, _res, next) => {
+  if (!req.user)
+    throw new HttpError(401, "UNAUTHENTICATED", "Authentication required");
+  if (req.user.role !== "ADMIN")
+    throw new HttpError(403, "FORBIDDEN", "Administrator access required");
+  next();
+};
