@@ -2,7 +2,7 @@
 
 Eventora is a planned event ticket booking SPA for the Incubyte TDD assessment. Users will discover upcoming events, reserve tickets and cancel eligible bookings. Administrators will manage events and capacity.
 
-**Phase 2 · Authentication.** The API supports registration, login, bearer authentication and role checks. The client has a session provider and route guards. The landing screen remains the only page. Full forms, events and bookings are planned for later phases.
+**Phase 3 · Event management.** The API supports authentication, event discovery, admin edits, soft deletion and seat additions. The client has typed event services, a session provider and route guards. The landing screen remains the only page. Bookings, cancellation and full screens are pending.
 
 ## Stack
 
@@ -78,7 +78,7 @@ Remove-Variable credentials, signup, session
 
 Registration returns 201 with `data` containing the USER profile (id, name, email and role). Login returns 200 with `data.user`, `data.token` and `data.expiresAt`. Wrong passwords and unknown emails share a 401 response. See the [API contract](docs/API_SPECIFICATION.md) for errors.
 
-Protected requests use `Authorization: Bearer <token>`. The server verifies HS256, expiry and the user ID, then loads the current database role. Only test routes currently exercise protected endpoints. The React provider restores a JWT and role hint from sessionStorage for the current tab. Profile details and passwords are not persisted. Client-side roles only control navigation. Same-origin JavaScript can read sessionStorage, so XSS could steal the token. Logout removes the local session and does not revoke a copied JWT before expiry. A 401 for the active token clears the session. A 403 preserves it.
+Protected requests use `Authorization: Bearer <token>`. The server verifies HS256, expiry and the user ID, then loads the current database role. The React provider restores a JWT and role hint from sessionStorage for the current tab. Profile details and passwords are not persisted. Client-side roles only control navigation. Same-origin JavaScript can read sessionStorage, so XSS could steal the token. Logout removes the local session and does not revoke a copied JWT before expiry. A 401 for the active token clears the session. A 403 preserves it.
 
 ### Provision an administrator
 
@@ -97,6 +97,34 @@ try {
 ```
 
 The seed validates the same input as registration and inserts only if the address is unused. A repeat run leaves an existing admin unchanged. A USER at that address causes a failure. The script closes the connection on exit. Leave the optional ADMIN_* entries blank outside provisioning.
+
+### Events
+
+All event calls require a Bearer token. Use the [API contract](docs/API_SPECIFICATION.md) for field limits and error codes.
+
+- Members can list upcoming events with `GET /api/events` or search with `GET /api/events/search?name=jazz&category=Concert&maxPricePaise=25000`. Sold-out events stay visible. Search combines literal text, category and inclusive date and price filters.
+- Admins can also use the supplementary `GET /api/events/admin` to see non-deleted events at any start time. All lists sort by start and then ID ascending.
+- Admins create events with `POST /api/events`. For example, send the following JSON for a future concert priced at ₹250 per ticket.
+
+```json
+{
+  "eventCode": "live-1",
+  "name": "Jazz Night",
+  "venue": "Hall A",
+  "category": "Concert",
+  "dateTime": "2030-03-04T17:30:00+05:30",
+  "ticketPricePaise": 25000,
+  "availableSeats": 30
+}
+```
+
+Creation returns 201 with the event in `data`, including its ID, normalized code `LIVE-1`, UTC start `2030-03-04T12:00:00.000Z`, timestamps and null deletedAt. Use that ID in the admin operations below.
+
+- `PUT /api/events/:id` requires all editable details above, omitting availableSeats. A changed start must be in the future.
+- `POST /api/events/:id/add-seats` with `{"seats":50}` atomically adds 50 seats, returning the new total in `data.availableSeats`.
+- `DELETE /api/events/:id` sets deletedAt. The event code stays reserved and subsequent mutations return 404.
+
+**Pending Phase 4** — Confirmed bookings must lock deletion and venue/start changes. Booking and deletion need transactional race tests. Price changes must preserve booking snapshots, and seat additions must reserve enough space for all possible cancellations.
 
 ### Tests and quality checks
 
@@ -122,6 +150,7 @@ Start with the [requirements](docs/REQUIREMENTS.md) and [roadmap](docs/DEVELOPME
 ## My AI Usage
 
 - **ChatGPT** contributed to the initial project plan and engineering constraints.
+- **Phase 3** — Codex wrote integration tests and implemented event operations and typed client calls. The tests covered concurrent code conflicts and inventory changes. Type checking caught an incompatibility in the Mongoose date comparison helpers after the discovery tests passed, so the service now constructs the date range directly.
 - **Phase 2** — Codex wrote registration, login, authorization, admin provisioning and browser session tests and implementations from the ChatGPT-assisted plan. Testing role changes with one token confirmed why the server must check the current account on each request. The first provider test run stopped at the missing module, so the separate Axios tests provided the initial checks of browser session behavior.
 - **Codex** reviewed the assessment and role description, prepared the Phase 0 documents and initialized the repository. In Phase 1 it configured both packages, wrote tests and implementations for health, HTTP safeguards, configuration, the landing screen and client errors, exercised transactions and prepared CI.
 - **Phase 1 reflection** — The first stricter URL validator also rejected localhost. The positive environment test exposed that regression before commit. Checking actual package resolutions also revealed a test driver advisory and a peer mismatch, which informed the dependency choices.

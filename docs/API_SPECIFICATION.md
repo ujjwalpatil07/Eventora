@@ -1,6 +1,8 @@
-# Planned REST contract
+# REST contract
 
 Paths and access follow the assessment. Field names, validation limits, range boundaries and response conventions below are Eventora decisions.
+
+Phase 3 implements authentication and event operations. Booking, history, cancellation and EVENT_LOCKED responses are scheduled for Phase 4.
 
 ## Wire format
 
@@ -29,6 +31,7 @@ Both discovery routes exclude deleted and started events, include sold-out event
 | POST /api/auth/login | Public | Credentials | 200 Session | 401 INVALID_CREDENTIALS |
 | GET /api/events | Member | — | 200 Event[] | Common only |
 | GET /api/events/search | Member | Filters query | 200 Event[] | 400 INVALID_INPUT |
+| GET /api/events/admin | Admin | — | 200 Event[] | Common only |
 | POST /api/events | Admin | Create | 201 Event | 409 EVENT_CODE_TAKEN |
 | PUT /api/events/:id | Admin | Edit | 200 Event | 409 EVENT_CODE_TAKEN or EVENT_LOCKED |
 | DELETE /api/events/:id | Admin | — | 200 Event with deletedAt | 409 EVENT_LOCKED |
@@ -36,6 +39,8 @@ Both discovery routes exclude deleted and started events, include sold-out event
 | POST /api/events/:id/book | Member | `{"tickets":2}` positive count | 201 Booking | 409 INSUFFICIENT_SEATS, EVENT_STARTED or TOTAL_OVERFLOW |
 | GET /api/bookings/me | Member | — | 200 HistoryItem[] | Common only |
 | POST /api/bookings/:id/cancel | Member, owner only | — | 200 Booking (cancelled) | 403 NOT_OWNER, 409 ALREADY_CANCELLED, EVENT_STARTED or CAPACITY_OVERFLOW |
+
+`GET /api/events/admin` is a supplementary Eventora endpoint. It includes started and past events, excludes deleted events and uses the same ascending start and ID order as discovery. Admins using either discovery route still see only upcoming events.
 
 ## Common failures
 

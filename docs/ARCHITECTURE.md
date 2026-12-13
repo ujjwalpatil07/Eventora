@@ -22,6 +22,8 @@ Build unique indexes before accepting writes. Translate duplicate key failures o
 
 ## Write protocols
 
+Phase 3 uses conditional single-document writes on active events. Seat additions require availableSeats ≤ Number.MAX_SAFE_INTEGER − seats in the same update as the increment. The transaction protocols below are Phase 4 work. They depend on the booking model, including the checks for confirmed bookings, reserved cancellation capacity, historical prices and races with deletion.
+
 Use one session for every operation within each transaction. Await operations sequentially. Retry transient conflicts through the transaction helper with fresh reads and time checks. Abort on failed conditions. Respond only after commit.
 
 - **Book** — In a transaction, atomically decrement by the validated quantity only where ID matches, deletedAt is null, dateTime is strictly future and availableSeats ≥ tickets. Use the returned event for the price snapshot. Check total, insert confirmed booking with authenticated user and booking time. Abort both changes on any failure.
