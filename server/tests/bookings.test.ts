@@ -457,3 +457,21 @@ describe("safeguards", () => {
     expect(await stock()).toBe(max);
   });
 });
+describe("integrity", () => {
+  it("keeps the booking confirmed if its event is unexpectedly unavailable", async () => {
+    const id = await reserve();
+    // Simulate inconsistent historical data outside the normal guarded deletion path.
+    await Event.updateOne({ _id: eventId }, { deletedAt: new Date() });
+    const { body } = await cancel(id).expect(404);
+    expect(body.error.code).toBe("NOT_FOUND");
+    await stillConfirmed();
+  });
+  it("never cancels when a non-JSON body attempts a partial cancellation", async () => {
+    const id = await reserve();
+    await cancel(id).type("text").send("tickets=1").expect(400);
+    await stillConfirmed();
+  });
+  it("rejects unexpected bodies on history even when no JSON parser runs", async () => {
+    await history().type("text").send("userId=other").expect(400);
+  });
+});
