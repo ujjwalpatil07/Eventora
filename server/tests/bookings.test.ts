@@ -1,0 +1,165 @@
+import mongoose from "mongoose";
+import request from "supertest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { createApp } from "../src/app.js";
+import { User } from "../src/modules/auth/user.js";
+import { issueToken } from "../src/modules/auth/tokens.js";
+import { Event } from "../src/modules/events/event.js";
+import { useTestReplicaSet } from "./replicaSet.js";
+
+useTestReplicaSet();
+const now = "2030-03-01T12:00:00.000Z";
+const start = "2030-03-01T12:15:00.000Z";
+const details = {
+  eventCode: "GIG",
+  name: "Jazz",
+  venue: "Hall A",
+  category: "Concert",
+  dateTime: start,
+  ticketPricePaise: 25000,
+};
+const settings = { JWT_SECRET: "t".repeat(40), JWT_EXPIRES_IN: "1h" };
+const api = request(createApp(undefined, settings));
+const missing = "ffffffffffffffffffffffff";
+const rows = () => mongoose.connection.collection("bookings");
+let eventId: string, owner: string, admin: string, userId: string;
+async function account(role: "USER" | "ADMIN") {
+  const account = await User.create({
+    name: role,
+    email: role + "@example.test",
+    passwordHash: "unused",
+    role,
+  });
+  const id = String(account._id);
+  return { id, token: "Bearer " + issueToken(id, settings).token };
+}
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
+  const buyer = await account("USER");
+  owner = buyer.token;
+  userId = buyer.id;
+  admin = (await account("ADMIN")).token;
+  eventId = String((await Event.create({ ...details, availableSeats: 3 }))._id);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+const eventPath = () => "/api/events/" + eventId;
+const book = (tickets: unknown = 2, token = owner) =>
+  api
+    .post(eventPath() + "/book")
+    .set("Authorization", token)
+    .send({ tickets });
+const stock = async () =>
+  (await Event.findById(eventId).orFail()).availableSeats;
+async function unchanged(seats = 3) {
+  expect(await stock()).toBe(seats);
+  expect(await rows().countDocuments()).toBe(0);
+}
+
+describe("purchases", () => {
+  it("deducts seats and records the owner, timestamps and historical price", async () => {
+    const { body } = await book().expect(201);
+    expect(body.data).toEqual({
+      id: expect.stringMatching(/^[a-f0-9]{24}$/),
+      userId,
+      eventId,
+      tickets: 2,
+      unitPricePaise: 25000,
+      totalPricePaise: 50000,
+      status: "confirmed",
+      bookedAt: now,
+      cancelledAt: null,
+    });
+    expect(await stock()).toBe(1);
+    expect(await rows().findOne({})).toMatchObject({
+      userId: new mongoose.Types.ObjectId(userId),
+      eventId: new mongoose.Types.ObjectId(eventId),
+      tickets: 2,
+      totalPricePaise: 50000,
+      unitPricePaise: 25000,
+      bookedAt: new Date(now),
+      status: "confirmed",
+    });
+    expect(await rows().indexes()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: { userId: 1, bookedAt: -1 } }),
+        expect.objectContaining({ key: { eventId: 1, status: 1 } }),
+      ]),
+    );
+  });
+  it("allows repeat purchases including exact sellout", async () => {
+    await book().expect(201);
+    await book(1).expect(201);
+    expect(await stock()).toBe(0);
+    expect(await rows().countDocuments()).toBe(2);
+  });
+  it("requires authentication", async () => {
+    await api
+      .post(eventPath() + "/book")
+      .send({ tickets: 1 })
+      .expect(401);
+    await book(1, "Bearer broken").expect(401);
+    await unchanged();
+  });
+  it("validates ids and rejects unexpected fields", async () => {
+    await api
+      .post("/api/events/bad/book")
+      .set("Authorization", owner)
+      .send({ tickets: 1 })
+      .expect(400);
+    for (const body of [
+      {},
+      { tickets: 1, userId: missing },
+      { tickets: 2, unitPricePaise: 1 },
+      { tickets: 1, status: "cancelled" },
+    ]) {
+      await api
+        .post(eventPath() + "/book")
+        .set("Authorization", owner)
+        .send(body)
+        .expect(400);
+    }
+    await book().query({ price: 1 }).expect(400);
+    await unchanged();
+  });
+  it.each([0, -1, 1.5, 2 ** 53, "2", null, { $gt: 1 }])(
+    "rejects invalid tickets %j",
+    async (tickets) => {
+      const { body } = await book(tickets).expect(400);
+      expect(body.error.code).toBe("INVALID_INPUT");
+      await unchanged();
+    },
+  );
+  it.each([0, 1])(
+    "rejects insufficient stock of %i",
+    async (availableSeats) => {
+      await Event.updateOne({ _id: eventId }, { availableSeats });
+      const { body } = await book().expect(409);
+      expect(body.error.code).toBe("INSUFFICIENT_SEATS");
+      await unchanged(availableSeats);
+    },
+  );
+  it("rejects missing and deleted events", async () => {
+    await api
+      .post("/api/events/" + missing + "/book")
+      .set("Authorization", owner)
+      .send({ tickets: 1 })
+      .expect(404);
+    await Event.updateOne({ _id: eventId }, { deletedAt: new Date() });
+    const { body } = await book().expect(404);
+    expect(body.error.code).toBe("NOT_FOUND");
+    await unchanged();
+  });
+  it.each([now, "2030-02-28T12:00:00Z"])(
+    "rejects a start at or before now (%s)",
+    async (dateTime) => {
+      await Event.updateOne({ _id: eventId }, { dateTime });
+      const { body } = await book().expect(409);
+      expect(body.error.code).toBe("EVENT_STARTED");
+      await unchanged();
+    },
+  );
+});
