@@ -7,6 +7,7 @@ export const categories = [
   "Theatre",
   "Other",
 ] as const;
+const categorySchema = z.string().trim().pipe(z.enum(categories));
 const text = z.string().trim().min(1).max(150);
 const instant = z
   .string()
@@ -22,7 +23,7 @@ export const createSchema = z.strictObject({
     .toUpperCase(),
   name: text,
   venue: text,
-  category: z.enum(categories),
+  category: categorySchema,
   dateTime: instant.refine((value) => value.getTime() > Date.now()),
   ticketPricePaise: z.int().nonnegative(),
   availableSeats: z.int().nonnegative(),
@@ -30,6 +31,7 @@ export const createSchema = z.strictObject({
 export type CreateEvent = z.infer<typeof createSchema>;
 const price = z
   .string()
+  .trim()
   .regex(/^\d+$/)
   .transform(Number)
   .pipe(z.int().nonnegative());
@@ -38,7 +40,7 @@ export const filtersSchema = z
   .strictObject({
     name: searchText.optional(),
     venue: searchText.optional(),
-    category: z.enum(categories).optional(),
+    category: categorySchema.optional(),
     from: instant.optional(),
     to: instant.optional(),
     minPricePaise: price.optional(),
