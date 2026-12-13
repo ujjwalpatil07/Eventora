@@ -2,7 +2,18 @@
 
 Eventora is an event ticket booking project for the Incubyte TDD assessment. Users can discover upcoming events, reserve tickets and cancel eligible bookings through the API. Administrators manage events and capacity.
 
-**Phase 4 · Backend complete.** All eleven assessment endpoints and the supplementary admin listing are implemented. The client has typed API services, a session provider and route guards. The landing screen remains the only page. The full React screens are scheduled for Phase 5.
+**Phase 5 · React application complete.** The client uses all eleven assessment endpoints and the supplementary admin listing. The API verifies authentication, roles, ownership and availability.
+
+### Using Eventora
+
+Run `npm run dev --prefix server` and `npm run dev --prefix client` in separate terminals after setup. Open the URL printed by Vite. Match CLIENT_ORIGIN to that exact origin. For port 5174 use `npm run dev --prefix client -- --port 5174`.
+
+- `/` opens login or discovery. Create a user at `/register`, then sign in at `/login`.
+- `/events` supports search, category, venue, local calendar dates and INR prices. Select Book, choose a quantity and confirm.
+- `/my-bookings` keeps original purchase amounts. Confirm full cancellation before the start to release seats.
+- Administrators use `/admin/events` to create events, edit details, add seats and confirm deletion. Unknown paths show a recovery link.
+
+**Optional demo events** — Check that server/.env points to your intended development replica set with NODE_ENV=development. Explicitly run `npm run seed:events --prefix server` to insert nine future events across five categories, including a sold-out show. Existing DEMO- codes stay unchanged, even after soft deletion. Repeating this command will not renew dates. Startup never runs it.
 
 ## Stack
 
@@ -180,6 +191,8 @@ GitHub Actions runs clean installs, type checks, lint, formatting checks, tests 
 Start with the [requirements](docs/REQUIREMENTS.md) and [roadmap](docs/DEVELOPMENT_ROADMAP.md). The [architecture](docs/ARCHITECTURE.md), [API contract](docs/API_SPECIFICATION.md) and [test plan](docs/TEST_PLAN.md) describe the intended implementation. Follow [engineering instructions](AGENTS.md) for every increment.
 
 ## My AI Usage
+
+- **Phase 5** — Codex built the React screens, tests, optional seed and startup messages. Keyboard tests exposed focus landing on a disabled quantity control. Chrome checks on a disposable replica set guided mobile spacing and banner refinements.
 
 - **ChatGPT** contributed to the initial project plan and engineering constraints.
 - **Phase 4** — Codex wrote booking and cancellation tests, transactional services and typed client calls. The controlled race tests let a purchase commit just before an admin write. They exposed the missing conflict checks and verified that retrying the transaction rechecks confirmed bookings.

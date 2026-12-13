@@ -1,6 +1,6 @@
 # Test plan
 
-Follow [RED, GREEN and REFACTOR](../AGENTS.md) for each behavior. The backend and typed API services have automated tests through Phase 4. Full SPA interactions remain scheduled for Phases 5–6.
+Follow [RED, GREEN and REFACTOR](../AGENTS.md) for each behavior. Phase 5 added React interaction tests at the Axios boundary and Chrome checks using an isolated replica set. Phase 6 covers full workflow regression.
 
 ## Harness
 
