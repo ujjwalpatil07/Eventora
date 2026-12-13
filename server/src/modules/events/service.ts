@@ -1,6 +1,6 @@
 import { HttpError } from "../../middleware/errors.js";
 import { Event } from "./event.js";
-import type { CreateEvent, Filters } from "./schemas.js";
+import type { CreateEvent, EditEvent, Filters } from "./schemas.js";
 
 function handleWriteError(error: unknown): never {
   if (error instanceof Error && "code" in error && error.code === 11000) {
@@ -50,4 +50,26 @@ export function upcoming({
 }
 export function adminEvents() {
   return Event.find({ deletedAt: null }).sort(chronological);
+}
+function notFound() {
+  return new HttpError(404, "NOT_FOUND", "Event not found");
+}
+
+export async function updateEvent(id: string, details: EditEvent) {
+  const active = { _id: id, deletedAt: null };
+  // A past start can be retained, never introduced by an edit.
+  const started = details.dateTime.getTime() <= Date.now();
+  const updated = await Event.findOneAndUpdate(
+    { ...active, ...(started && { dateTime: details.dateTime }) },
+    { $set: details },
+    { returnDocument: "after", runValidators: true },
+  ).catch(handleWriteError);
+  if (updated) return updated;
+  if (started && (await Event.exists(active)))
+    throw new HttpError(
+      400,
+      "INVALID_INPUT",
+      "A changed start time must be in the future",
+    );
+  throw notFound();
 }

@@ -50,3 +50,8 @@ export const filtersSchema = z
       min === undefined || max === undefined || min <= max,
   );
 export type Filters = z.infer<typeof filtersSchema>;
+export const eventId = z.string().regex(/^[a-fA-F0-9]{24}$/);
+export const editSchema = createSchema
+  .omit({ availableSeats: true })
+  .extend({ dateTime: instant });
+export type EditEvent = z.infer<typeof editSchema>;

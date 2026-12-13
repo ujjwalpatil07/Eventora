@@ -30,5 +30,14 @@ export function eventRoutes(settings?: JwtSettings) {
     z.undefined().parse(req.body);
     res.json({ data: await events.adminEvents() });
   });
+  routes.put("/:id", requireAdmin, async (req, res) => {
+    noQuery.parse(req.query);
+    const id = schemas.eventId.parse(req.params.id);
+    const data = await events.updateEvent(
+      id,
+      schemas.editSchema.parse(req.body),
+    );
+    res.json({ data });
+  });
   return routes;
 }
