@@ -1,3 +1,4 @@
+import jwt from "jsonwebtoken";
 import bcrypt from "bcrypt";
 import mongoose from "mongoose";
 import request from "supertest";
@@ -68,4 +69,62 @@ describe("registration", () => {
       expect.objectContaining({ key: { email: 1 }, unique: true }),
     );
   });
+});
+const secret = "s".repeat(48);
+const settings = { JWT_SECRET: secret, JWT_EXPIRES_IN: "15m" };
+const login = (fields: object = { email, password }) =>
+  request(createApp(undefined, settings)).post("/api/auth/login").send(fields);
+
+describe("login", () => {
+  it("uses normalized email and issues a minimal signed, expiring session", async () => {
+    const {
+      body: { data: user },
+    } = await register().expect(201);
+    const { body } = await login({ email: signup.email, password }).expect(200);
+    const { token, expiresAt } = body.data;
+    expect(body).toEqual({ data: { user, token, expiresAt } });
+    const claims = jwt.verify(token, secret, {
+      algorithms: ["HS256"],
+    }) as jwt.JwtPayload;
+    expect(claims).toEqual({
+      sub: user.id,
+      exp: expect.any(Number),
+      iat: expect.any(Number),
+    });
+    expect(claims.exp! - claims.iat!).toBe(900);
+    expect(expiresAt).toBe(new Date(claims.exp! * 1000).toISOString());
+  });
+  it("returns the same error for unknown email and incorrect password", async () => {
+    await register().expect(201);
+    const wrong = await login({ email, password: password.trim() }).expect(401);
+    const missing = await login({
+      email: "unknown@example.test",
+      password,
+    }).expect(401);
+    expect(wrong.body).toEqual({
+      error: { code: "INVALID_CREDENTIALS", message: expect.any(String) },
+    });
+    expect(missing.body).toEqual(wrong.body);
+  });
+  it.each([
+    { email: { $ne: null }, password },
+    { email, password: "€".repeat(25) },
+    { email, password, role: "ADMIN" },
+  ])("rejects invalid credentials %j", async (fields) => {
+    const { body } = await login(fields).expect(400);
+    expect(body.error.code).toBe("INVALID_INPUT");
+  });
+  it.each(["register", "login"])(
+    "limits repeated %s attempts",
+    async (path) => {
+      const app = createApp(undefined, settings);
+      const attempt = () =>
+        request(app)
+          .post("/api/auth/" + path)
+          .send({});
+      for (let i = 0; i < 10; i++) await attempt().expect(400);
+      const { body } = await attempt().expect(429);
+      expect(body.error.code).toBe("RATE_LIMITED");
+    },
+  );
 });
