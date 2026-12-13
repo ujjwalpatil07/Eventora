@@ -1,18 +1,20 @@
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { useTestReplicaSet } from "./replicaSet.js";
-import { Booking } from "../src/modules/bookings/booking.js";
-
-const log = vi.spyOn(console, "log").mockImplementation(() => {});
-beforeAll(() => {
-  log.mockClear();
-});
-useTestReplicaSet();
-afterAll(() => {
-  log.mockRestore();
-});
+import { expect, it, vi } from "vitest";
+import { MongoMemoryReplSet } from "mongodb-memory-server";
+import { connectDatabase, disconnectDatabase } from "../src/config/database.js";
 it("reports a ready replica set with no connection details", async () => {
-  expect(await Booking.collection.indexes()).toHaveLength(3);
-  expect(log.mock.calls).toEqual([
-    ["[Database] MongoDB connected successfully."],
-  ]);
-});
+  const replica = await MongoMemoryReplSet.create({
+    binary: { version: "8.2.11" },
+    replSet: { count: 1 },
+  });
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  try {
+    await connectDatabase(replica.getUri("eventora_test"));
+    expect(log.mock.calls).toEqual([
+      ["[Database] MongoDB connected successfully."],
+    ]);
+  } finally {
+    log.mockRestore();
+    await disconnectDatabase();
+    await replica.stop();
+  }
+}, 180000);

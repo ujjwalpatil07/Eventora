@@ -17,7 +17,7 @@ async function start() {
   await connectDatabase(env.MONGODB_URI);
   const server = createApp(env.CLIENT_ORIGIN, env).listen(env.PORT);
   await once(server, "listening");
-  console.log("Eventora listening on port", env.PORT);
+  console.log(`[Server] Running on http://localhost:${env.PORT}`);
 
   function shutdown() {
     process.off("SIGINT", shutdown);

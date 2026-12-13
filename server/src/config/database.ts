@@ -9,6 +9,7 @@ export async function connectDatabase(uri: string) {
     const hello = await mongoose.connection.db!.admin().command({ hello: 1 });
     if (!hello.setName) throw new Error("MongoDB replica set required");
     await Promise.all([User.init(), Event.init(), Booking.init()]);
+    console.log("[Database] MongoDB connected successfully.");
   } catch (error) {
     await disconnectDatabase();
     throw error;
