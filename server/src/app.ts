@@ -1,16 +1,17 @@
+import type { JwtSettings } from "./modules/auth/tokens.js";
 import { authRoutes } from "./modules/auth/routes.js";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import { handleError } from "./middleware/errors.js";
 
-export function createApp(clientOrigin?: string) {
+export function createApp(clientOrigin?: string, settings?: JwtSettings) {
   const app = express();
   app.use(helmet());
   app.use(cors({ origin: clientOrigin ? [clientOrigin] : false }));
   app.use(express.json({ limit: "32kb" }));
 
-  app.use("/api/auth", authRoutes());
+  app.use("/api/auth", authRoutes(settings));
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok" });
   });

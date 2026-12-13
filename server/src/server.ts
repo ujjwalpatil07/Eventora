@@ -15,7 +15,7 @@ async function start() {
   }
   const env = result.data;
   await connectDatabase(env.MONGODB_URI);
-  const server = createApp(env.CLIENT_ORIGIN).listen(env.PORT);
+  const server = createApp(env.CLIENT_ORIGIN, env).listen(env.PORT);
   await once(server, "listening");
   console.log("Eventora listening on port", env.PORT);
 

@@ -1,3 +1,4 @@
+import type { ErrorRequestHandler } from "express";
 import { ZodError } from "zod";
 
 export class HttpError extends Error {
@@ -9,7 +10,6 @@ export class HttpError extends Error {
     super(message);
   }
 }
-import type { ErrorRequestHandler } from "express";
 
 export const handleError: ErrorRequestHandler = (
   error: unknown,

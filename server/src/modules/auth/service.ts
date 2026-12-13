@@ -1,3 +1,5 @@
+import { issueToken, type JwtSettings } from "./tokens.js";
+import type { Credentials } from "./schemas.js";
 import bcrypt from "bcrypt";
 import { HttpError } from "../../middleware/errors.js";
 import { User, publicUser } from "./user.js";
@@ -14,4 +16,24 @@ export async function register({ name, email, password }: Signup) {
     }
     throw error;
   }
+}
+
+export async function login(
+  { email, password }: Credentials,
+  settings: JwtSettings,
+) {
+  const user = await User.findOne({ email }).select("+passwordHash");
+  // Keep the bcrypt work comparable even for unknown addresses.
+  if (!user) await bcrypt.hash(password, 12);
+  if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+    throw new HttpError(
+      401,
+      "INVALID_CREDENTIALS",
+      "Invalid email or password",
+    );
+  }
+  return {
+    user: publicUser(user),
+    ...issueToken(user._id.toString(), settings),
+  };
 }

@@ -9,3 +9,5 @@ export const signupSchema = z.strictObject({
     .refine((value) => Buffer.byteLength(value, "utf8") <= 72),
 });
 export type Signup = z.infer<typeof signupSchema>;
+export const credentialsSchema = signupSchema.omit({ name: true });
+export type Credentials = z.infer<typeof credentialsSchema>;
