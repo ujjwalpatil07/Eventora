@@ -1,3 +1,4 @@
+import { eventRoutes } from "./modules/events/routes.js";
 import type { JwtSettings } from "./modules/auth/tokens.js";
 import { authRoutes } from "./modules/auth/routes.js";
 import cors from "cors";
@@ -12,6 +13,7 @@ export function createApp(clientOrigin?: string, settings?: JwtSettings) {
   app.use(express.json({ limit: "32kb" }));
 
   app.use("/api/auth", authRoutes(settings));
+  app.use("/api/events", eventRoutes(settings));
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok" });
   });

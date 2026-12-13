@@ -48,9 +48,12 @@ declare module "express-serve-static-core" {
   }
 }
 
-export function authenticate(settings: JwtSettings): RequestHandler {
+export function authenticate(settings?: JwtSettings): RequestHandler {
   return async (req, _res, next) => {
-    const id = bearerSubject(req.get("Authorization"), settings);
+    const header = req.get("Authorization");
+    const id =
+      header &&
+      bearerSubject(header, settings ?? jwtSettings.parse(process.env));
     const user = id ? await User.findById(id) : null;
     if (!user)
       throw new HttpError(401, "UNAUTHENTICATED", "Authentication required");
