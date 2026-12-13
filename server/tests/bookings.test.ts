@@ -163,3 +163,61 @@ describe("purchases", () => {
     },
   );
 });
+const edit = (changes: object) =>
+  api
+    .put(eventPath())
+    .set("Authorization", admin)
+    .send({ ...details, ...changes });
+
+describe("contention", () => {
+  it("sells the last seat once and reconciles persisted tickets", async () => {
+    await Event.updateOne({ _id: eventId }, { availableSeats: 1 });
+    const results = await Promise.all([book(1), book(1, admin)]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(results.find((r) => r.status === 409)?.body.error.code).toBe(
+      "INSUFFICIENT_SEATS",
+    );
+    expect(await stock()).toBe(0);
+    const confirmed = await rows().find({ status: "confirmed" }).toArray();
+    expect(confirmed).toHaveLength(1);
+    expect(confirmed[0]!.tickets).toBe(1);
+  });
+  it("undoes the decrement when the insert fails", async () => {
+    const insert = vi
+      .spyOn(mongoose.model("Booking").collection, "insertOne")
+      .mockRejectedValueOnce(new Error("private insert failure"));
+    const result = await book().expect(500);
+    expect(insert).toHaveBeenCalledOnce();
+    expect(result.body).toEqual({
+      error: { code: "INTERNAL_ERROR", message: "Internal server error" },
+    });
+    await unchanged();
+  });
+  it("rejects unsafe totals with a business conflict and restores inventory", async () => {
+    await Event.updateOne(
+      { _id: eventId },
+      { ticketPricePaise: Number.MAX_SAFE_INTEGER },
+    );
+    const response = await book();
+    await unchanged();
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe("TOTAL_OVERFLOW");
+  });
+  it("captures one consistent price while an admin changes it", async () => {
+    const [sale] = await Promise.all([
+      book().expect(201),
+      edit({ ticketPricePaise: 40000 }).expect(200),
+    ]);
+    const { unitPricePaise, totalPricePaise } = sale.body.data;
+    expect([25000, 40000]).toContain(unitPricePaise);
+    expect(totalPricePaise).toBe(2 * unitPricePaise);
+    expect(await rows().findOne({})).toMatchObject({
+      unitPricePaise,
+      totalPricePaise,
+    });
+    expect(await Event.findById(eventId)).toMatchObject({
+      availableSeats: 1,
+      ticketPricePaise: 40000,
+    });
+  });
+});
