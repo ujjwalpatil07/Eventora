@@ -1,3 +1,6 @@
+import express from "express";
+import { authenticate, requireAdmin } from "../src/modules/auth/routes.js";
+import { handleError } from "../src/middleware/errors.js";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcrypt";
 import mongoose from "mongoose";
@@ -127,4 +130,101 @@ describe("login", () => {
       expect(body.error.code).toBe("RATE_LIMITED");
     },
   );
+});
+function protectedApp() {
+  const app = express();
+  app.use(authenticate(settings));
+  app.get("/private", (req, res) => {
+    res.json(req.user);
+  });
+  app.get("/admin", requireAdmin, (_req, res) => {
+    res.sendStatus(204);
+  });
+  app.use(handleError);
+  return app;
+}
+
+describe("authorization", () => {
+  it("accepts login tokens and resolves role changes and deletion on each request", async () => {
+    const app = protectedApp();
+    const {
+      body: { data: user },
+    } = await register().expect(201);
+    const {
+      body: {
+        data: { token },
+      },
+    } = await login().expect(200);
+    const get = (path: string) =>
+      request(app)
+        .get(path)
+        .set("Authorization", "Bearer " + token);
+    await get("/private").expect(200, user);
+    const forbidden = await get("/admin").expect(403);
+    expect(forbidden.body.error.code).toBe("FORBIDDEN");
+    await users().updateOne({ email }, { $set: { role: "ADMIN" } });
+    await get("/admin").expect(204);
+    await users().deleteOne({ email });
+    await get("/private").expect(401);
+  });
+  it("uses the database role even with an ADMIN token claim", async () => {
+    const {
+      body: {
+        data: { id },
+      },
+    } = await register().expect(201);
+    const token = jwt.sign({ sub: id, role: "ADMIN" }, secret, {
+      expiresIn: 60,
+    });
+    await request(protectedApp())
+      .get("/admin")
+      .set("Authorization", "Bearer " + token)
+      .expect(403);
+  });
+  it.each([
+    "missing",
+    "wrong scheme",
+    "malformed",
+    "invalid id",
+    "expired",
+    "wrong key",
+    "wrong algorithm",
+    "missing expiry",
+    "nonexistent user",
+  ])("rejects %s", async (kind) => {
+    const app = protectedApp();
+    const {
+      body: {
+        data: { id },
+      },
+    } = await register().expect(201);
+    const sub =
+      kind === "invalid id"
+        ? "invalid"
+        : kind === "nonexistent user"
+          ? new mongoose.Types.ObjectId().toString()
+          : id;
+    const token = jwt.sign(
+      { sub },
+      kind === "wrong key" ? "k".repeat(48) : secret,
+      {
+        algorithm: kind === "wrong algorithm" ? "HS384" : "HS256",
+        ...(kind === "missing expiry"
+          ? {}
+          : { expiresIn: kind === "expired" ? -10 : 60 }),
+      },
+    );
+    const call = request(app).get("/private");
+    if (kind !== "missing")
+      call.set(
+        "Authorization",
+        kind === "wrong scheme"
+          ? "Basic " + token
+          : kind === "malformed"
+            ? "Bearer broken"
+            : "Bearer " + token,
+      );
+    const { body } = await call.expect(401);
+    expect(body.error.code).toBe("UNAUTHENTICATED");
+  });
 });
