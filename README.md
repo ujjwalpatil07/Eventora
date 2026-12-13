@@ -2,7 +2,7 @@
 
 Eventora is a planned event ticket booking SPA for the Incubyte TDD assessment. Users will discover upcoming events, reserve tickets and cancel eligible bookings. Administrators will manage events and capacity.
 
-**Phase 1 · Infrastructure.** The React landing screen and Express health endpoint are available. Authentication, event management and bookings are planned for later phases. Screenshots and the submission test report are still pending.
+**Phase 2 · Authentication.** The API supports registration, login, bearer authentication and role checks. The client has a session provider and route guards. The landing screen remains the only page. Full forms, events and bookings are planned for later phases.
 
 ## Stack
 
@@ -54,11 +54,49 @@ For Atlas instead, use a replica-set cluster, restrict network access to your IP
 | server/.env | CLIENT_ORIGIN | `http://localhost:5173` (no path or trailing slash) |
 | client/.env | VITE_API_URL | `http://localhost:5000/api` |
 
-Generate a secret locally with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` and paste the result into server/.env. Keep secrets out of Vite variables, Git and chat logs. JWT configuration is validated in preparation for Phase 2.
+Generate a secret locally with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` and paste the result into server/.env. Keep secrets out of Vite variables, Git and chat logs.
 
 ### Run
 
 From the root in separate terminals, run `npm run dev --prefix server` and `npm run dev --prefix client`. Open [Eventora](http://localhost:5173) and check `Invoke-RestMethod http://localhost:5000/api/health`. The expected JSON is `{"status":"ok"}`. This public liveness check is separate from the eleven planned business endpoints. The listener starts only after replica-set verification. Use Ctrl+C to stop the processes.
+
+### Authentication
+
+Send JSON to the running API. Registration accepts only name (1–100 characters), email and password. Email is trimmed and lowercased. Passwords are never trimmed and must be at least 8 characters and at most 72 UTF-8 bytes. The server stores a salted bcrypt hash with cost 12. Both endpoints allow 10 attempts per IP per 15 minutes each, per server process.
+
+From PowerShell 7, use a disposable development account with a unique address. Skip the registration line for an existing account. These requests write to your configured application database.
+
+```powershell
+$api = 'http://localhost:5000/api'
+$credentials = @{ email = 'ana@example.test'; password = Read-Host 'Development password' -MaskInput }
+$signup = @{ name = 'Ana' } + $credentials
+Invoke-RestMethod "$api/auth/register" -Method Post -ContentType 'application/json' -Body ($signup | ConvertTo-Json)
+$session = (Invoke-RestMethod "$api/auth/login" -Method Post -ContentType 'application/json' -Body ($credentials | ConvertTo-Json)).data
+$session.user
+Remove-Variable credentials, signup, session
+```
+
+Registration returns 201 with `data` containing the USER profile (id, name, email and role). Login returns 200 with `data.user`, `data.token` and `data.expiresAt`. Wrong passwords and unknown emails share a 401 response. See the [API contract](docs/API_SPECIFICATION.md) for errors.
+
+Protected requests use `Authorization: Bearer <token>`. The server verifies HS256, expiry and the user ID, then loads the current database role. Only test routes currently exercise protected endpoints. The React provider restores a JWT and role hint from sessionStorage for the current tab. Profile details and passwords are not persisted. Client-side roles only control navigation. Same-origin JavaScript can read sessionStorage, so XSS could steal the token. Logout removes the local session and does not revoke a copied JWT before expiry. A 401 for the active token clears the session. A 403 preserves it.
+
+### Provision an administrator
+
+Use a dedicated email. Set MONGODB_URI in server/.env as above. With the persistent replica set running, run the following from the project root in a separate PowerShell 7 terminal. The API does not need to be running.
+
+```powershell
+$env:ADMIN_NAME = Read-Host 'Admin name'
+$env:ADMIN_EMAIL = Read-Host 'Admin email'
+$env:ADMIN_PASSWORD = Read-Host 'Admin password' -MaskInput
+try {
+  npm run seed:admin --prefix server
+  if ($LASTEXITCODE) { throw 'Admin provisioning failed' }
+} finally {
+  Remove-Item Env:ADMIN_NAME, Env:ADMIN_EMAIL, Env:ADMIN_PASSWORD
+}
+```
+
+The seed validates the same input as registration and inserts only if the address is unused. A repeat run leaves an existing admin unchanged. A USER at that address causes a failure. The script closes the connection on exit. Leave the optional ADMIN_* entries blank outside provisioning.
 
 ### Tests and quality checks
 
@@ -84,6 +122,7 @@ Start with the [requirements](docs/REQUIREMENTS.md) and [roadmap](docs/DEVELOPME
 ## My AI Usage
 
 - **ChatGPT** contributed to the initial project plan and engineering constraints.
+- **Phase 2** — Codex wrote registration, login, authorization, admin provisioning and browser session tests and implementations from the ChatGPT-assisted plan. Testing role changes with one token confirmed why the server must check the current account on each request. The first provider test run stopped at the missing module, so the separate Axios tests provided the initial checks of browser session behavior.
 - **Codex** reviewed the assessment and role description, prepared the Phase 0 documents and initialized the repository. In Phase 1 it configured both packages, wrote tests and implementations for health, HTTP safeguards, configuration, the landing screen and client errors, exercised transactions and prepared CI.
 - **Phase 1 reflection** — The first stricter URL validator also rejected localhost. The positive environment test exposed that regression before commit. Checking actual package resolutions also revealed a test driver advisory and a peer mismatch, which informed the dependency choices.
 - **Workflow reflection so far** — Planning surfaced a race between event deletion and booking. The design now requires both operations to write the same event and includes a test for that race. Implementation and verification are still pending.
