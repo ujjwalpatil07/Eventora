@@ -397,3 +397,58 @@ dialog::backdrop {
   font-size: 1.5rem;
   overflow-wrap: anywhere;
 }
+.btn.danger {
+  background: #bf2446;
+}
+.btn.danger:hover:not(:disabled) {
+  background: #a21a39;
+}
+.btn.danger:disabled {
+  background: #f0e7eb;
+  color: #704558;
+}
+.pass {
+  display: grid;
+  grid-template-columns: 20% 1fr 28%;
+  overflow: hidden;
+}
+.pass .visual {
+  height: 100%;
+}
+.stub {
+  background: #fcfcff;
+  border-left: 2px dashed var(--line);
+  padding: 1.3rem;
+  display: grid;
+  align-content: center;
+  gap: 1rem;
+}
+.stub dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.stub dt {
+  flex-shrink: 0;
+}
+.stub dd {
+  text-align: right;
+}
+@media (max-width: 960px) {
+  .pass {
+    grid-template-columns: 1fr 34%;
+  }
+  .pass .visual {
+    grid-column: 1/-1;
+    height: 96px;
+  }
+}
+@media (max-width: 680px) {
+  .pass {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stub {
+    border: 0;
+    border-top: 2px dashed var(--line);
+  }
+}
