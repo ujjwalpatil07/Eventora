@@ -458,3 +458,18 @@ describe("inventory", () => {
     });
   });
 });
+describe("whitespace", () => {
+  it("trims category on creation and update while retaining exact enum matching", async () => {
+    const id = await createId({ category: " Concert " });
+    const { body } = await edit(id, { category: " Theatre " }).expect(200);
+    expect(body.data.category).toBe("Theatre");
+    await edit(id, { category: "theatre" }).expect(400);
+  });
+  it("trims filter values before checking category and decimal prices", async () => {
+    await createId();
+    const { body } = await read("/search")
+      .query({ category: " Concert ", minPricePaise: " 25000 " })
+      .expect(200);
+    expect(codes(body)).toEqual(["LIVE-1"]);
+  });
+});
