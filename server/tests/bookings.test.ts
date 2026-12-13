@@ -221,3 +221,55 @@ describe("contention", () => {
     });
   });
 });
+const history = () => api.get("/api/bookings/me").set("Authorization", owner);
+describe("history", () => {
+  it("requires authentication and rejects user selectors", async () => {
+    await api.get("/api/bookings/me").expect(401);
+    await history().query({ userId: missing }).expect(400);
+    await history().expect(200, { data: [] });
+  });
+  it("only returns the owner's records with the original amounts and current event info", async () => {
+    const first = (await book(1).expect(201)).body.data;
+    await edit({ ticketPricePaise: 8000 }).expect(200);
+    await book(1, admin).expect(201);
+    vi.setSystemTime(new Date("2030-03-01T12:01:00Z"));
+    const last = (await book(1).expect(201)).body.data;
+    const { body } = await history().expect(200);
+    const event = expect.objectContaining({
+      ...details,
+      id: eventId,
+      ticketPricePaise: 8000,
+      availableSeats: 0,
+      deletedAt: null,
+    });
+    expect(body.data).toEqual([
+      { ...last, event },
+      { ...first, event },
+    ]);
+    expect(body.data[1].totalPricePaise).toBe(25000);
+    expect(JSON.stringify(body)).not.toContain("passwordHash");
+  });
+  it("breaks time ties by descending ID and includes cancelled history for soft-deleted events", async () => {
+    const a = (await book(1).expect(201)).body.data;
+    const b = (await book(1).expect(201)).body.data;
+    const cancelledAt = new Date(now);
+    await rows().updateMany({}, { $set: { status: "cancelled", cancelledAt } });
+    await Event.updateOne(
+      { _id: eventId },
+      { deletedAt: cancelledAt, availableSeats: 3 },
+    );
+    const { body } = await history().expect(200);
+    expect(body.data).toEqual(
+      [b, a].map((item) => ({
+        ...item,
+        status: "cancelled",
+        cancelledAt: now,
+        event: expect.objectContaining({
+          id: eventId,
+          deletedAt: now,
+          venue: "Hall A",
+        }),
+      })),
+    );
+  });
+});
