@@ -2,11 +2,9 @@
 
 Eventora is an event ticket booking project for the Incubyte TDD assessment. Users can discover upcoming events, reserve tickets and cancel eligible bookings through the API. Administrators manage events and capacity.
 
-**Phase 5 · React application complete.** The client uses all eleven assessment endpoints and the supplementary admin listing. The API verifies authentication, roles, ownership and availability.
+[201 automated tests passed](test-reports/TEST_REPORT.md) · [Local setup](#local-setup) · [API contract](docs/API_SPECIFICATION.md) · [Screenshots](#application-screenshots)
 
-### Using Eventora
-
-Run `npm run dev --prefix server` and `npm run dev --prefix client` in separate terminals after setup. Open the URL printed by Vite. Match CLIENT_ORIGIN to that exact origin. For port 5174 use `npm run dev --prefix client -- --port 5174`.
+## Using Eventora
 
 - `/` opens login or discovery. Create a user at `/register`, then sign in at `/login`.
 - `/events` supports search, category, venue, local calendar dates and INR prices. Select Book, choose a quantity and confirm.
@@ -14,6 +12,39 @@ Run `npm run dev --prefix server` and `npm run dev --prefix client` in separate 
 - Administrators use `/admin/events` to create events, edit details, add seats and confirm deletion. Unknown paths show a recovery link.
 
 **Optional demo events** — Check that server/.env points to your intended development replica set with NODE_ENV=development. Explicitly run `npm run seed:events --prefix server` to insert nine future events across five categories, including a sold-out show. Existing DEMO- codes stay unchanged, even after soft deletion. Repeating this command will not renew dates. Startup never runs it.
+
+## Application screenshots
+
+Captured in Chrome using disposable demo accounts and a local replica set. Open an image for full resolution.
+
+![Explore Events with search, filters and available tickets](screenshots/discovery.jpg)
+
+| Log in | Register |
+| --- | --- |
+| ![Login screen](screenshots/login.jpg) | ![Create account form](screenshots/registration.jpg) |
+| **Confirm two tickets** | **My Bookings** |
+| ![Two tickets with a total of ₹1,500](screenshots/booking.jpg) | ![Booking reference and historical total](screenshots/my-bookings.jpg) |
+| **Manage Events** | **Create event** |
+| ![Admin event list with seat counts and actions](screenshots/admin.jpg) | ![Create event dialog with sample details](screenshots/create-event.jpg) |
+
+<details>
+<summary>Mobile discovery at 375 pixels</summary>
+
+![Mobile navigation, search and event card](screenshots/mobile.jpg)
+
+</details>
+
+## Architecture and database design
+
+React Router maps pages to feature components. AuthContext manages the session and typed Axios services call Express. The API authenticates each protected request, checks roles and ownership, validates inputs with Zod and delegates database changes to Mongoose services. Central error handling returns a consistent JSON envelope.
+
+| Collection | Stored data and indexes |
+| --- | --- |
+| users | Unique normalized email, name, bcrypt password hash, role and timestamps |
+| events | Unique normalized event code, name, venue, category, indexed UTC start, price in paise, available seats and soft deletion timestamp |
+| bookings | User and event references, quantity, captured unit and total prices, status, booking and cancellation times. Compound indexes support user history and confirmed bookings by event. |
+
+Booking and cancellation commit inventory and booking changes in one replica-set transaction. Protected administrative changes write the same event document so competing writes retry against fresh data. The [architecture notes](docs/ARCHITECTURE.md) describe the conditions and numeric limits.
 
 ## Stack
 
@@ -62,16 +93,24 @@ For Atlas instead, use a replica-set cluster, restrict network access to your IP
 | server/.env | MONGODB_URI | `mongodb://localhost:27018/eventora?replicaSet=rs0` or your Atlas URI |
 | server/.env | JWT_SECRET | Private random value of at least 32 characters |
 | server/.env | JWT_EXPIRES_IN | `1h` (positive number with s, m, h or d suffix) |
-| server/.env | CLIENT_ORIGIN | `http://localhost:5173` (no path or trailing slash) |
+| server/.env | CLIENT_ORIGIN | `http://localhost:5174` (no path or trailing slash) |
 | client/.env | VITE_API_URL | `http://localhost:5000/api` |
 
 Generate a secret locally with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` and paste the result into server/.env. Keep secrets out of Vite variables, Git and chat logs.
 
 ### Run
 
-From the root in separate terminals, run `npm run dev --prefix server` and `npm run dev --prefix client`. Open [Eventora](http://localhost:5173) and check `Invoke-RestMethod http://localhost:5000/api/health`. The expected JSON is `{"status":"ok"}`. This public liveness check is separate from the eleven business endpoints. The listener starts after replica-set verification and index initialization for users, events and bookings. Use Ctrl+C to stop the processes.
+From the root in separate terminals, run `npm run dev --prefix server` and `npm run dev --prefix client -- --port 5174 --strictPort`. Open [Eventora](http://localhost:5174) and check `Invoke-RestMethod http://localhost:5000/api/health`. The expected JSON is `{"status":"ok"}`. This public liveness check is separate from the eleven business endpoints. The listener starts after replica-set verification and index initialization for users, events and bookings. Use Ctrl+C to stop the processes.
+
+## REST API
+
+All eleven assessment operations are listed below. Success responses wrap the result in `data`. Failure responses contain `error.code` and `error.message`.
 
 ### Authentication
+
+- `POST /api/auth/register` accepts name, email and password.
+- `POST /api/auth/login` accepts email and password.
+
 
 Send JSON to the running API. Registration accepts only name (1–100 characters), email and password. Email is trimmed and lowercased. Passwords are never trimmed and must be at least 8 characters and at most 72 UTF-8 bytes. The server stores a salted bcrypt hash with cost 12. Both endpoints allow 10 attempts per IP per 15 minutes each, per server process.
 
@@ -169,13 +208,17 @@ The [booking client](client/src/services/bookings.ts) unwraps responses via `boo
 
 Each booking or cancellation commits both writes together. Competing operations write the same event document, so a conflicting transaction retries against fresh state. See the [write protocols](docs/ARCHITECTURE.md) and [error codes](docs/API_SPECIFICATION.md). Refresh availability and history after a successful change or inventory conflict.
 
-### Tests and quality checks
+## Tests and quality checks
+
+The latest full local run passed **165 server tests and 36 client tests**, with zero failures. Line coverage reached 89.75% on the server and 96.20% on the client. Both packages passed type checks, lint, formatting and production builds. See the [test report](test-reports/TEST_REPORT.md) for coverage, browser checks and transaction results.
+
+Tests preceded implementation. A failing test was committed separately from the change that made it pass. Refactoring followed when it improved the code. For example, `7dd270c` specified cancellation and rollback before `522ea7e` implemented both writes in a transaction. On the client, `74fefdb` exercised quantity limits and submission locking before `ebe38f4` connected the dialog to the booking API.
 
 Run these without creating any .env files or starting an application database. Integration tests download MongoDB 8.2.11 on first use and require network access for that download, disk space and a free loopback port. Each opted-in suite owns a single temporary replica set, checks its identity before cleanup and stops it after the suite.
 
 ```powershell
 foreach ($package in 'server','client') {
-  foreach ($check in 'typecheck','lint','format:check','test','test:coverage','build') {
+  foreach ($check in 'typecheck','lint','format:check','test:coverage','build') {
     npm run $check --prefix $package
     if ($LASTEXITCODE) { throw "$package $check failed" }
   }
@@ -186,19 +229,23 @@ Both packages support `npm run dev`, `build`, `test`, `test:watch`, `test:covera
 
 GitHub Actions runs clean installs, type checks, lint, formatting checks, tests and builds for both packages on pushes and pull requests.
 
+## Known limitations
+
+- A persistent MongoDB replica set is required for transactions. A standalone MongoDB server cannot run this application.
+- Booking confirms tickets directly. Payments, partial cancellation and assigned seating are outside the scope of this kata.
+- History preserves purchase amounts and displays the current event details. A later event edit can change the displayed name.
+- Browser verification covered Chrome at desktop, tablet and mobile widths. Other engines and physical devices were outside the verification run.
+
 ## Project guide
 
-Start with the [requirements](docs/REQUIREMENTS.md) and [roadmap](docs/DEVELOPMENT_ROADMAP.md). The [architecture](docs/ARCHITECTURE.md), [API contract](docs/API_SPECIFICATION.md) and [test plan](docs/TEST_PLAN.md) describe the intended implementation. Follow [engineering instructions](AGENTS.md) for every increment.
+Start with the [requirements](docs/REQUIREMENTS.md) and [roadmap](docs/DEVELOPMENT_ROADMAP.md). The [architecture](docs/ARCHITECTURE.md), [API contract](docs/API_SPECIFICATION.md) and [test plan](docs/TEST_PLAN.md) describe the implementation. Follow [engineering instructions](AGENTS.md) for every increment.
 
 ## My AI Usage
 
-- **Phase 5** — Codex built the React screens, tests, optional seed and startup messages. Keyboard tests exposed focus landing on a disabled quantity control. Chrome checks on a disposable replica set guided mobile spacing and banner refinements.
+**ChatGPT** contributed to planning the assessment, dividing the work into phases and setting engineering constraints. The planning work identified questions about historical prices, booking ownership and the race between a purchase and an administrative change.
 
-- **ChatGPT** contributed to the initial project plan and engineering constraints.
-- **Phase 4** — Codex wrote booking and cancellation tests, transactional services and typed client calls. The controlled race tests let a purchase commit just before an admin write. They exposed the missing conflict checks and verified that retrying the transaction rechecks confirmed bookings.
-- **Phase 3** — Codex wrote integration tests and implemented event operations and typed client calls. The tests covered concurrent code conflicts and inventory changes. Type checking caught an incompatibility in the Mongoose date comparison helpers after the discovery tests passed, so the service now constructs the date range directly.
-- **Phase 2** — Codex wrote registration, login, authorization, admin provisioning and browser session tests and implementations from the ChatGPT-assisted plan. Testing role changes with one token confirmed why the server must check the current account on each request. The first provider test run stopped at the missing module, so the separate Axios tests provided the initial checks of browser session behavior.
-- **Codex** reviewed the assessment and role description, prepared the Phase 0 documents and initialized the repository. In Phase 1 it configured both packages, wrote tests and implementations for health, HTTP safeguards, configuration, the landing screen and client errors, exercised transactions and prepared CI.
-- **Phase 1 reflection** — The first stricter URL validator also rejected localhost. The positive environment test exposed that regression before commit. Checking actual package resolutions also revealed a test driver advisory and a peer mismatch, which informed the dependency choices.
+**Codex** reviewed the brief, created the project documentation and scaffolded both TypeScript packages. It implemented the Express API, Mongoose models, transaction logic, React pages, typed client services and development seeds. It wrote and ran Vitest, Supertest and React Testing Library tests, inspected failures, ran build and quality checks, captured Chrome screenshots and prepared this README and the [test report](test-reports/TEST_REPORT.md).
 
-Update this section with actual uses, corrections and personal reflections throughout development. [Conversation archive](prompts/) pending original sessions or public links.
+**Impact on the workflow.** The generated code needed verification. A controlled race let a purchase commit between an admin read and write. That test showed why the service must check bookings again after a write conflict. Another test found that Express could ignore a plain-text request body and proceed with a full cancellation. The fix rejects unexpected payloads. A keyboard test also caught a dialog trying to focus a disabled button. The dialog now focuses the ticket input.
+
+**Author input pending.** The applicant’s personal reflection and the original [conversation archive](prompts/) still need to be supplied.
