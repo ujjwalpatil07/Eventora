@@ -273,3 +273,90 @@ describe("history", () => {
     );
   });
 });
+const cancel = (id: string, token = owner) =>
+  api.post("/api/bookings/" + id + "/cancel").set("Authorization", token);
+async function reserve() {
+  const { body } = await book().expect(201);
+  return body.data.id as string;
+}
+async function stillConfirmed(seats = 1) {
+  expect(await stock()).toBe(seats);
+  expect(await rows().findOne({})).toMatchObject({
+    status: "confirmed",
+    cancelledAt: null,
+    tickets: 2,
+  });
+}
+describe("cancellation", () => {
+  it("restores only the original seats and keeps the cancelled record", async () => {
+    const booking = (await book().expect(201)).body.data;
+    const { body } = await cancel(booking.id).expect(200);
+    expect(body.data).toEqual({
+      ...booking,
+      status: "cancelled",
+      cancelledAt: now,
+    });
+    expect(await rows().findOne({})).toMatchObject({
+      status: "cancelled",
+      cancelledAt: new Date(now),
+    });
+    const again = await cancel(booking.id).expect(409);
+    expect(again.body.error.code).toBe("ALREADY_CANCELLED");
+    expect(await stock()).toBe(3);
+  });
+  it("requires authentication and ownership even for admins", async () => {
+    const id = await reserve();
+    await api.post("/api/bookings/" + id + "/cancel").expect(401);
+    const { body } = await cancel(id, admin).expect(403);
+    expect(body.error.code).toBe("NOT_OWNER");
+    await stillConfirmed();
+  });
+  it("rejects unknown ids, malformed ids and overrides", async () => {
+    const id = await reserve();
+    await cancel("invalid").expect(400);
+    await cancel(missing).expect(404);
+    await cancel(id).send({ tickets: 1, eventId: missing, userId }).expect(400);
+    await cancel(id).query({ tickets: 1 }).expect(400);
+    await stillConfirmed();
+  });
+  it.each([start, "2030-03-01T12:16:00Z"])(
+    "rejects at or after start %s",
+    async (time) => {
+      const id = await reserve();
+      vi.setSystemTime(new Date(time));
+      const { body } = await cancel(id).expect(409);
+      expect(body.error.code).toBe("EVENT_STARTED");
+      await stillConfirmed();
+    },
+  );
+  it("allows one concurrent cancellation and one restoration", async () => {
+    const id = await reserve();
+    const results = await Promise.all([cancel(id), cancel(id)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(results.find((r) => r.status === 409)?.body.error.code).toBe(
+      "ALREADY_CANCELLED",
+    );
+    expect(await stock()).toBe(3);
+    expect(await rows().countDocuments({ status: "cancelled" })).toBe(1);
+  });
+  it("rolls back status when the seat write fails", async () => {
+    const id = await reserve();
+    const restore = vi
+      .spyOn(Event.collection, "findOneAndUpdate")
+      .mockRejectedValueOnce(new Error("private restore failure"));
+    const { body } = await cancel(id).expect(500);
+    expect(restore).toHaveBeenCalledOnce();
+    expect(body.error.code).toBe("INTERNAL_ERROR");
+    await stillConfirmed();
+  });
+  it("guards the restoration even when the stored capacity is inconsistent", async () => {
+    const id = await reserve();
+    await Event.updateOne(
+      { _id: eventId },
+      { availableSeats: Number.MAX_SAFE_INTEGER },
+    );
+    const { body } = await cancel(id).expect(409);
+    expect(body.error.code).toBe("CAPACITY_OVERFLOW");
+    await stillConfirmed(Number.MAX_SAFE_INTEGER);
+  });
+});
