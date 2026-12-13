@@ -28,12 +28,19 @@ export function bookTickets(userId: string, eventId: string, tickets: number) {
       );
     }
     const unitPricePaise = event.ticketPricePaise;
+    const totalPricePaise = unitPricePaise * tickets;
+    if (!Number.isSafeInteger(totalPricePaise))
+      throw new HttpError(
+        409,
+        "TOTAL_OVERFLOW",
+        "Booking total exceeds the safe integer limit",
+      );
     return new Booking({
       userId,
       eventId,
       tickets,
       unitPricePaise,
-      totalPricePaise: unitPricePaise * tickets,
+      totalPricePaise,
       bookedAt,
     }).save({ session });
   });
