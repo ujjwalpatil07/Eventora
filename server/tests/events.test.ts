@@ -128,3 +128,131 @@ describe("creation", () => {
     expect(await collection().countDocuments()).toBe(1);
   });
 });
+const read = (suffix = "", token = member) =>
+  api.get(path + suffix).set("Authorization", token);
+const later = "2030-03-05T12:00:00.000Z";
+const past = "2030-02-28T12:00:00.000Z";
+async function catalog() {
+  const rows = [
+    {
+      eventCode: "LATER",
+      dateTime: new Date(later),
+      ticketPricePaise: 50000,
+      venue: "East Hall",
+    },
+    {
+      eventCode: "B",
+      name: "Big Game",
+      venue: "Oval",
+      category: "Sports",
+      ticketPricePaise: 0,
+    },
+    { eventCode: "A", availableSeats: 0 },
+    { eventCode: "NOW", dateTime: new Date(now) },
+    { eventCode: "PAST", dateTime: new Date(past) },
+    { eventCode: "REMOVED", deletedAt: new Date(past) },
+  ];
+  await collection().insertMany(
+    rows.map((row, i) => ({
+      ...input,
+      dateTime: new Date(start),
+      deletedAt: null,
+      createdAt: new Date(past),
+      updatedAt: new Date(past),
+      _id: new mongoose.Types.ObjectId((100 - i).toString().padStart(24, "0")),
+      ...row,
+    })),
+  );
+}
+const codes = (body: { data: { eventCode: string }[] }) =>
+  body.data.map((event) => event.eventCode);
+describe("discovery", () => {
+  beforeEach(catalog);
+  it.each(["", "/search"])(
+    "limits %s to members and orders by start then ID including sellouts",
+    async (suffix) => {
+      await api.get(path + suffix).expect(401);
+      const { body } = await read(suffix).expect(200);
+      expect(codes(body)).toEqual(["A", "B", "LATER"]);
+      expect(body.data[0]).toMatchObject({
+        dateTime: start,
+        availableSeats: 0,
+        id: expect.any(String),
+      });
+      expect(body.data[0]).not.toHaveProperty("_id");
+      expect(codes((await read(suffix, admin).expect(200)).body)).toEqual([
+        "A",
+        "B",
+        "LATER",
+      ]);
+    },
+  );
+  it("restricts the all-dates listing to admins and hides removed events", async () => {
+    await api.get(path + "/admin").expect(401);
+    await read("/admin").expect(403);
+    expect(codes((await read("/admin", admin).expect(200)).body)).toEqual([
+      "PAST",
+      "NOW",
+      "A",
+      "B",
+      "LATER",
+    ]);
+  });
+  it.each([
+    { filters: { name: "aZZ [" }, matches: ["A", "LATER"] },
+    { filters: { venue: "a+" }, matches: ["A"] },
+    { filters: { name: ".*" }, matches: [] },
+    { filters: { category: "Sports" }, matches: ["B"] },
+    { filters: { from: start, to: start }, matches: ["A", "B"] },
+    { filters: { from: later }, matches: ["LATER"] },
+    { filters: { to: now }, matches: [] },
+    {
+      filters: { minPricePaise: "25000", maxPricePaise: "50000" },
+      matches: ["A", "LATER"],
+    },
+    { filters: { maxPricePaise: "0" }, matches: ["B"] },
+    { filters: { minPricePaise: "25001" }, matches: ["LATER"] },
+    {
+      filters: {
+        category: "Concert",
+        name: "JAZZ",
+        venue: "hall",
+        from: start,
+        to: later,
+        minPricePaise: "25000",
+        maxPricePaise: "25000",
+      },
+      matches: ["A"],
+    },
+    { filters: { venue: "Oval", category: "Concert" }, matches: [] },
+  ])(
+    "combines inclusive literal filters $filters",
+    async ({ filters, matches }) => {
+      const { body } = await read("/search").query(filters).expect(200);
+      expect(codes(body)).toEqual(matches);
+    },
+  );
+  it.each([
+    "from=invalid",
+    "to=2030-02-30T00:00:00Z",
+    "from=" + later + "&to=" + start,
+    "minPricePaise=2&maxPricePaise=1",
+    "maxPricePaise=-1",
+    "minPricePaise=1.5",
+    "minPricePaise=1e3",
+    "minPricePaise=9007199254740992",
+    "category=Unknown",
+    "name=",
+    "venue=x&venue=y",
+    "name%5B%24ne%5D=x",
+    "%24where=x",
+    "unknown=1",
+  ])("rejects malformed filters %s", async (query) => {
+    const { body } = await read("/search?" + query).expect(400);
+    expect(body.error.code).toBe("INVALID_INPUT");
+  });
+  it("rejects unexpected list queries and search bodies", async () => {
+    await read("?all=true").expect(400);
+    await read("/search").send({ name: "Jazz" }).expect(400);
+  });
+});
