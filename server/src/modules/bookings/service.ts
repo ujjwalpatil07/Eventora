@@ -54,3 +54,50 @@ export async function bookingHistory(userId: string) {
     event: booking.eventId,
   }));
 }
+export function cancelBooking(userId: string, id: string) {
+  return mongoose.connection.transaction(async (session) => {
+    const cancelledAt = new Date();
+    const booking = await Booking.findOneAndUpdate(
+      { _id: id, userId, status: "confirmed" },
+      { $set: { status: "cancelled", cancelledAt } },
+      { session, returnDocument: "after" },
+    );
+    if (!booking) {
+      const current = await Booking.findById(id).session(session);
+      if (!current) throw new HttpError(404, "NOT_FOUND", "Booking not found");
+      if (!current.userId.equals(userId))
+        throw new HttpError(
+          403,
+          "NOT_OWNER",
+          "Only the owner can cancel a booking",
+        );
+      throw new HttpError(
+        409,
+        "ALREADY_CANCELLED",
+        "Booking is already cancelled",
+      );
+    }
+    const active = { _id: booking.eventId, deletedAt: null };
+    const restored = await Event.findOneAndUpdate(
+      {
+        ...active,
+        dateTime: { $gt: cancelledAt },
+        availableSeats: { $lte: Number.MAX_SAFE_INTEGER - booking.tickets },
+      },
+      { $inc: { availableSeats: booking.tickets } },
+      { session, returnDocument: "after" },
+    );
+    if (!restored) {
+      const current = await Event.findOne(active).session(session);
+      if (!current) throw new HttpError(404, "NOT_FOUND", "Event not found");
+      if (current.dateTime <= cancelledAt)
+        throw new HttpError(409, "EVENT_STARTED", "Event has already started");
+      throw new HttpError(
+        409,
+        "CAPACITY_OVERFLOW",
+        "Cannot restore seats safely",
+      );
+    }
+    return booking;
+  });
+}

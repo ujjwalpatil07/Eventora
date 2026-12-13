@@ -1,4 +1,4 @@
-import { model, Schema } from "mongoose";
+import { model, Schema, type Types } from "mongoose";
 
 const amount = {
   type: Number,
@@ -8,7 +8,17 @@ const amount = {
   validate: Number.isSafeInteger,
 } as const;
 
-const schema = new Schema(
+interface BookingFields {
+  userId: Types.ObjectId;
+  eventId: Types.ObjectId;
+  tickets: number;
+  unitPricePaise: number;
+  totalPricePaise: number;
+  status: "confirmed" | "cancelled";
+  bookedAt: Date;
+  cancelledAt: Date | null;
+}
+const schema = new Schema<BookingFields>(
   {
     userId: {
       type: Schema.Types.ObjectId,
