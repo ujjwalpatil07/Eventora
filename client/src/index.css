@@ -452,3 +452,13 @@ dialog::backdrop {
     border-top: 2px dashed var(--line);
   }
 }
+@media (max-width: 767px) {
+  .poster .festival {
+    mask-image: linear-gradient(to right, transparent, #000 22%);
+  }
+}
+@media (max-width: 450px) {
+  dialog .form {
+    gap: 0.8rem;
+  }
+}

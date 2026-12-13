@@ -3,7 +3,7 @@
   color: white;
   background:
     radial-gradient(
-      ellipse at 78% 105%,
+      ellipse 60% 170% at 78% 92%,
       #ff9975 0,
       #e67de2 24%,
       transparent 48%
@@ -12,6 +12,7 @@
 }
 .hero .festival {
   width: 45%;
+  mask-image: linear-gradient(to right, transparent, #000 21%);
   left: auto;
   right: 0;
 }
@@ -238,7 +239,7 @@
   }
   .hero .festival {
     width: 235px;
-    opacity: 0.42;
+    opacity: 0.55;
     right: -55px;
   }
   .hero p {
@@ -255,5 +256,28 @@
   }
   h2 {
     font-size: 1.24rem;
+  }
+}
+
+@media (max-width: 960px) {
+  .chips button {
+    padding: 0.55rem 0.75rem;
+  }
+}
+@media (max-width: 680px) {
+  .chips {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .chips button {
+    padding: 0.5rem 0.1rem;
+    gap: 0.2rem;
+  }
+  .chips button:last-child {
+    grid-column: 1/-1;
+    margin: 0;
+  }
+  .hero {
+    background: linear-gradient(110deg, #201a43, #493cbd 65%, #ab67ce);
   }
 }
