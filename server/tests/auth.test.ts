@@ -1,3 +1,4 @@
+import { seedAdmin } from "../src/modules/auth/service.js";
 import express from "express";
 import { authenticate, requireAdmin } from "../src/modules/auth/routes.js";
 import { handleError } from "../src/middleware/errors.js";
@@ -226,5 +227,43 @@ describe("authorization", () => {
       );
     const { body } = await call.expect(401);
     expect(body.error.code).toBe("UNAUTHENTICATED");
+  });
+});
+describe("admin provisioning", () => {
+  it("creates an admin and preserves credentials when run again", async () => {
+    const first = await seedAdmin(signup);
+    expect(first).toEqual({
+      id: expect.any(String),
+      name: "Ana",
+      email,
+      role: "ADMIN",
+    });
+    const saved = await users().findOne({ email });
+    expect(await bcrypt.compare(password, saved!.passwordHash)).toBe(true);
+    const again = await seedAdmin({
+      ...signup,
+      email,
+      name: "Other",
+      password: "different pass",
+    });
+    expect(again).toEqual(first);
+    expect(await users().countDocuments()).toBe(1);
+    expect((await users().findOne({ email }))!.passwordHash).toBe(
+      saved!.passwordHash,
+    );
+    const { body } = await login().expect(200);
+    expect(body.data.user).toEqual(first);
+  });
+  it("refuses to promote a registered USER", async () => {
+    await register().expect(201);
+    const original = await users().findOne({ email });
+    await expect(seedAdmin({ ...signup, email })).rejects.toThrow(
+      /existing user/i,
+    );
+    expect(await users().findOne({ email })).toEqual(original);
+  });
+  it("validates required seed credentials before writing", async () => {
+    await expect(seedAdmin({ ...signup, password: "" })).rejects.toThrow();
+    expect(await users().countDocuments()).toBe(0);
   });
 });
