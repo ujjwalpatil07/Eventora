@@ -45,5 +45,11 @@ export function eventRoutes(settings?: JwtSettings) {
     const id = schemas.eventId.parse(req.params.id);
     res.json({ data: await events.deleteEvent(id) });
   });
+  routes.post("/:id/add-seats", requireAdmin, async (req, res) => {
+    noQuery.parse(req.query);
+    const id = schemas.eventId.parse(req.params.id);
+    const { seats } = schemas.addSeatsSchema.parse(req.body);
+    res.json({ data: await events.addSeats(id, seats) });
+  });
   return routes;
 }

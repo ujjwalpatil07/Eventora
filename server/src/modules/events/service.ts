@@ -82,3 +82,19 @@ export async function deleteEvent(id: string) {
   if (!deleted) throw notFound();
   return deleted;
 }
+export async function addSeats(id: string, seats: number) {
+  const active = { _id: id, deletedAt: null };
+  // Check the bound in the same write as the increment so concurrent requests cannot overflow.
+  const updated = await Event.findOneAndUpdate(
+    { ...active, availableSeats: { $lte: Number.MAX_SAFE_INTEGER - seats } },
+    { $inc: { availableSeats: seats } },
+    { returnDocument: "after" },
+  );
+  if (updated) return updated;
+  if (!(await Event.exists(active))) throw notFound();
+  throw new HttpError(
+    409,
+    "CAPACITY_OVERFLOW",
+    "Seat count would exceed the safe integer limit",
+  );
+}

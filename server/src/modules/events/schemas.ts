@@ -55,3 +55,4 @@ export const editSchema = createSchema
   .omit({ availableSeats: true })
   .extend({ dateTime: instant });
 export type EditEvent = z.infer<typeof editSchema>;
+export const addSeatsSchema = z.strictObject({ seats: z.int().positive() });
