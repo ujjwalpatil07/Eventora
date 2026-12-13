@@ -1,0 +1,30 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+.npmrc
+credentials.json
+
+# npm and build output
+node_modules/
+dist/
+build/
+coverage/
+.vite/
+.cache/
+*.tsbuildinfo
+.eslintcache
+*.log
+*.bundle
+
+# Local database and tooling
+/data/db/
+.mongodb/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+/tmp/
