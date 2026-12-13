@@ -1,3 +1,4 @@
+import { authRoutes } from "./modules/auth/routes.js";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
@@ -9,6 +10,7 @@ export function createApp(clientOrigin?: string) {
   app.use(cors({ origin: clientOrigin ? [clientOrigin] : false }));
   app.use(express.json({ limit: "32kb" }));
 
+  app.use("/api/auth", authRoutes());
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok" });
   });
