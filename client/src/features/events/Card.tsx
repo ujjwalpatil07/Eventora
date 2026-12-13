@@ -18,7 +18,13 @@ export function EventInfo({ event }: { event: EventRecord }) {
     </div>
   );
 }
-export function Card({ event }: { event: EventRecord }) {
+export function Card({
+  event,
+  book,
+}: {
+  event: EventRecord;
+  book: () => void;
+}) {
   const started = useStarted(event.dateTime);
   const closed = started ? "Started" : !event.availableSeats ? "Sold out" : "";
   return (
@@ -37,7 +43,11 @@ export function Card({ event }: { event: EventRecord }) {
       </div>
       <div className="card-footer">
         <strong>{money(event.ticketPricePaise)}</strong>
-        <Button disabled={!!closed} aria-label={"Book " + event.name}>
+        <Button
+          onClick={book}
+          disabled={!!closed}
+          aria-label={"Book " + event.name}
+        >
           <Ticket />
           Book
         </Button>

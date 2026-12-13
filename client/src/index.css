@@ -348,3 +348,52 @@ nav a.active {
     font-size: 1.3rem;
   }
 }
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog {
+  width: min(480px, 93%);
+  max-height: 92svh;
+  overflow-y: auto;
+  margin: auto;
+  background: white;
+  color: var(--ink);
+  padding: clamp(1.15rem, 4vw, 1.75rem);
+  border-radius: 22px;
+  box-shadow: 0 30px 80px #10073540;
+}
+dialog::backdrop {
+  background: #110d31a6;
+}
+.summary {
+  display: grid;
+  gap: 0.75rem;
+  border-radius: 14px;
+  padding: 1.1rem;
+  background: #f6f6ff;
+  font-size: 0.93rem;
+}
+.stepper,
+.total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  font-weight: 600;
+}
+.stepper {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.stepper .icon {
+  color: var(--primary);
+}
+.total {
+  border-top: 1px dashed #c9cadf;
+  padding-top: 1rem;
+  flex-wrap: wrap;
+}
+.total strong {
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
+}
