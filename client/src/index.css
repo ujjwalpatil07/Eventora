@@ -1,1 +1,31 @@
 @import "tailwindcss";
+
+.ticket {
+  display: grid;
+  place-items: center;
+  width: 11.5rem;
+  height: 6.25rem;
+  padding-right: 3.25rem;
+  border: 3px solid currentColor;
+  border-radius: 1rem;
+  box-shadow: 0 5px currentColor;
+}
+.ticket::before,
+.ticket::after {
+  content: "";
+  position: absolute;
+}
+.ticket::before {
+  inset: 0 3.25rem 0 auto;
+  border-left: 2px dashed currentColor;
+}
+.ticket::after {
+  inset: 1rem 0.875rem 1rem auto;
+  width: 1.5rem;
+  background: repeating-linear-gradient(
+    currentColor 0 2px,
+    transparent 2px 5px,
+    currentColor 5px 9px,
+    transparent 9px 11px
+  );
+}
