@@ -254,4 +254,12 @@ Start with the [requirements](docs/REQUIREMENTS.md) and [roadmap](docs/DEVELOPME
 
 **Benefits and limitations.** AI helped turn edge cases into repeatable tests. A controlled race let a purchase commit between an admin read and write. That test showed why the service must check bookings again after a write conflict. Generated code also needed correction. One test found that Express could ignore a plain-text request body and proceed with a full cancellation. The fix rejects unexpected payloads. A keyboard test caught a dialog trying to focus a disabled button. The dialog now focuses the ticket input.
 
-**Pending author input.** The applicant’s personal reflection and the original [Codex conversations](prompts/codex/) are still outstanding.
+### Personal Reflection
+
+Using AI significantly accelerated my development workflow while allowing me to focus on requirements, architectural decisions, business rules, and implementation quality. Instead of asking AI to generate the entire application in one prompt, I divided the project into structured phases, reviewed completion reports, and approved each phase before proceeding.
+
+I actively participated in technical decision-making, database configuration, administrator provisioning, troubleshooting, and repository management. The assessment helped me strengthen my understanding of test-driven development, transaction safety, concurrent booking operations, and the importance of maintaining a meaningful Git history.
+
+One of my key learnings was that AI-generated code should not be accepted blindly. Clear instructions, meaningful tests, verification, and human oversight are essential for producing reliable and maintainable software. AI served as a development partner rather than a replacement for engineering judgment.
+
+The [Codex conversation archive](prompts/codex/) is pending original exports or public share links.
