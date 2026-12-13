@@ -1,3 +1,4 @@
+import Explore from "./pages/Explore";
 import {
   Navigate,
   Route,
@@ -72,7 +73,7 @@ export default function App() {
       <Route path="/register" element={<AuthPage signup />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<Layout />}>
-          <Route path="/events" element={<h1>Explore Events</h1>} />
+          <Route path="/events" element={<Explore />} />
           <Route path="/my-bookings" element={<h1>My Bookings</h1>} />
           <Route element={<AdminRoute />}>
             <Route path="/admin/events" element={<h1>Manage Events</h1>} />

@@ -1,0 +1,259 @@
+.hero {
+  border-radius: 24px;
+  color: white;
+  background:
+    radial-gradient(
+      ellipse at 78% 105%,
+      #ff9975 0,
+      #e67de2 24%,
+      transparent 48%
+    ),
+    linear-gradient(110deg, #201a43, #4436af 58%, #a168de);
+}
+.hero .festival {
+  width: 45%;
+  left: auto;
+  right: 0;
+}
+.hero-content {
+  position: relative;
+  padding: 2.4rem 4%;
+  width: 57%;
+}
+.hero h1 {
+  font-size: clamp(2rem, 4vw, 3.15rem);
+  letter-spacing: -0.05em;
+}
+.hero p {
+  margin: 0.3rem 0 1.5rem;
+  color: #ecebff;
+}
+.hero .control {
+  max-width: 470px;
+  border: 0;
+}
+.hero input {
+  height: 50px;
+}
+.chips {
+  display: flex;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  margin: 1.5rem 0;
+}
+.chips button,
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  background: white;
+  font-weight: 600;
+  font-size: 0.88rem;
+  border: 1px solid var(--line);
+  padding: 0.6rem 1rem;
+  border-radius: 30px;
+}
+.chips button:hover,
+.chips button[aria-expanded="true"] {
+  border-color: #9f9df8;
+  color: #423bc8;
+}
+.chips button[aria-pressed="true"] {
+  background: var(--primary);
+  color: white;
+  border-color: transparent;
+}
+.chips .lucide {
+  width: 16px;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+.skeleton {
+  height: 315px;
+  border-radius: 18px;
+  background: linear-gradient(#e8eaf5 40%, white 40%);
+}
+.panel {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 4px 14px #201a4306;
+}
+.empty {
+  padding: 4rem 1rem;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 1rem;
+}
+.empty svg {
+  color: var(--primary);
+  height: 36px;
+  width: 36px;
+}
+.event-card {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: box-shadow 0.2s;
+}
+.event-card:hover {
+  box-shadow: 0 10px 25px #201a4315;
+}
+.visual {
+  height: 145px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  color: white;
+  background: linear-gradient(120deg, #5321ac, #dc4a9b 60%, #ff9860);
+}
+.Conference {
+  background: linear-gradient(130deg, #193774, #405ee4, #50bfde);
+}
+.Sports {
+  background: linear-gradient(120deg, #05344f, #008b83, #65c877);
+}
+.Theatre {
+  background: linear-gradient(145deg, #480d47, #c32657, #ff8555);
+}
+.Other {
+  background: linear-gradient(135deg, #322894, #9961ea, #f293bf);
+}
+.motif,
+.motif i {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  z-index: -1;
+}
+.motif i {
+  width: 230px;
+  height: 105px;
+  border: 1.3px solid #ffffff59;
+  border-radius: 100%;
+}
+.Conference i {
+  border-radius: 8px;
+}
+.Sports i {
+  width: 440px;
+  border-radius: 40px;
+}
+.Theatre i {
+  width: 110px;
+  height: 190px;
+  border-radius: 0 70%;
+}
+.Other i {
+  border-radius: 48% 8%;
+}
+.visual > .lucide {
+  width: 64px;
+  height: 64px;
+  filter: drop-shadow(0 5px 8px #25145a55);
+  transform: rotate(-10deg);
+}
+.visual span {
+  position: absolute;
+  left: 15px;
+  top: 15px;
+  background: #201a43cf;
+  border-radius: 8px;
+  padding: 0.25rem 0.7rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.badge {
+  font-size: 0.77rem;
+  background: #e4f8ef;
+  color: #076349;
+  border: none;
+  padding: 0.25rem 0.6rem;
+  text-transform: capitalize;
+  flex-shrink: 0;
+  overflow-wrap: anywhere;
+  max-width: 70%;
+}
+.badge svg {
+  width: 14px;
+  height: 14px;
+}
+.badge.off {
+  background: #f5f1f5;
+  color: #765063;
+}
+.info {
+  color: var(--muted);
+  font-size: 0.91rem;
+  display: grid;
+  gap: 0.45rem;
+}
+.info p {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+.info svg {
+  color: var(--primary);
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.7rem;
+  margin: auto 1.25rem 0;
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.card-footer strong {
+  font-size: 1.2rem;
+  overflow-wrap: anywhere;
+}
+.card-footer .btn {
+  min-height: 40px;
+}
+@media (max-width: 990px) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+}
+@media (max-width: 680px) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hero-content {
+    width: 100%;
+    padding: 1.6rem 1.2rem;
+  }
+  .hero .festival {
+    width: 235px;
+    opacity: 0.42;
+    right: -55px;
+  }
+  .hero p {
+    font-size: 0.9rem;
+    color: white;
+    text-shadow: 0 1px 3px #201a43;
+  }
+  .chips {
+    gap: 0.4rem;
+  }
+  .chips button {
+    font-size: 0.8rem;
+    padding: 0.45rem 0.7rem;
+  }
+  h2 {
+    font-size: 1.24rem;
+  }
+}

@@ -17,7 +17,9 @@ it("loads upcoming events and disables sold out and started shows", async () => 
   expect(await screen.findByText(event.name)).toBeVisible();
   expect(calls.mock.calls[0]![0].url).toBe("/events");
   for (const text of ["City Hall", "MJ-1", "₹125.50", "Sold out", "Started"])
-    expect(screen.getByText(text)).toBeVisible();
+    expect(screen.getAllByText(text)).toHaveLength(
+      ["Sold out", "Started"].includes(text) ? 1 : 3,
+    );
   expect(button("Book Moonlit Jazz")).toBeEnabled();
   expect(button("Book Full")).toBeDisabled();
   expect(button("Book Over")).toBeDisabled();
