@@ -39,5 +39,11 @@ export function eventRoutes(settings?: JwtSettings) {
     );
     res.json({ data });
   });
+  routes.delete("/:id", requireAdmin, async (req, res) => {
+    noQuery.parse(req.query);
+    z.undefined().parse(req.body);
+    const id = schemas.eventId.parse(req.params.id);
+    res.json({ data: await events.deleteEvent(id) });
+  });
   return routes;
 }

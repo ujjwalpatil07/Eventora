@@ -73,3 +73,12 @@ export async function updateEvent(id: string, details: EditEvent) {
     );
   throw notFound();
 }
+export async function deleteEvent(id: string) {
+  const deleted = await Event.findOneAndUpdate(
+    { _id: id, deletedAt: null },
+    { $set: { deletedAt: new Date() } },
+    { returnDocument: "after" },
+  );
+  if (!deleted) throw notFound();
+  return deleted;
+}
