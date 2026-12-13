@@ -14,7 +14,7 @@ const details = {
   eventCode: "GIG",
   name: "Jazz",
   venue: "Hall A",
-  category: "Concert",
+  category: "Concert" as const,
   dateTime: start,
   ticketPricePaise: 25000,
 };

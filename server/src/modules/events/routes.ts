@@ -1,3 +1,4 @@
+import { bookTickets } from "../bookings/service.js";
 import { Router } from "express";
 import { z } from "zod";
 import { authenticate, requireAdmin } from "../auth/routes.js";
@@ -50,6 +51,14 @@ export function eventRoutes(settings?: JwtSettings) {
     const id = schemas.eventId.parse(req.params.id);
     const { seats } = schemas.addSeatsSchema.parse(req.body);
     res.json({ data: await events.addSeats(id, seats) });
+  });
+  const bookingSchema = z.strictObject({ tickets: z.int().positive() });
+  routes.post("/:id/book", async (req, res) => {
+    noQuery.parse(req.query);
+    const eventId = schemas.eventId.parse(req.params.id);
+    const { tickets } = bookingSchema.parse(req.body);
+    const data = await bookTickets(req.user!.id, eventId, tickets);
+    res.status(201).json({ data });
   });
   return routes;
 }

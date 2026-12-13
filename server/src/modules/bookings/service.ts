@@ -1,0 +1,40 @@
+import mongoose from "mongoose";
+import { HttpError } from "../../middleware/errors.js";
+import { Event } from "../events/event.js";
+import { Booking } from "./booking.js";
+
+export function bookTickets(userId: string, eventId: string, tickets: number) {
+  return mongoose.connection.transaction(async (session) => {
+    const bookedAt = new Date();
+    const active = { _id: eventId, deletedAt: null };
+    const event = await Event.findOneAndUpdate(
+      {
+        ...active,
+        dateTime: { $gt: bookedAt },
+        availableSeats: { $gte: tickets },
+      },
+      { $inc: { availableSeats: -tickets } },
+      { session, returnDocument: "after" },
+    );
+    if (!event) {
+      const current = await Event.findOne(active).session(session);
+      if (!current) throw new HttpError(404, "NOT_FOUND", "Event not found");
+      if (current.dateTime <= bookedAt)
+        throw new HttpError(409, "EVENT_STARTED", "Event has already started");
+      throw new HttpError(
+        409,
+        "INSUFFICIENT_SEATS",
+        "Not enough seats available",
+      );
+    }
+    const unitPricePaise = event.ticketPricePaise;
+    return new Booking({
+      userId,
+      eventId,
+      tickets,
+      unitPricePaise,
+      totalPricePaise: unitPricePaise * tickets,
+      bookedAt,
+    }).save({ session });
+  });
+}

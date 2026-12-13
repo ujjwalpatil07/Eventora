@@ -1,5 +1,5 @@
 import { Schema, model } from "mongoose";
-import { categories } from "./schemas.js";
+import { categories, type CreateEvent } from "./schemas.js";
 
 const count = {
   type: Number,
@@ -7,7 +7,12 @@ const count = {
   min: 0,
   validate: Number.isSafeInteger,
 } as const;
-const schema = new Schema(
+interface EventFields extends CreateEvent {
+  deletedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+const schema = new Schema<EventFields>(
   {
     eventCode: {
       type: String,
