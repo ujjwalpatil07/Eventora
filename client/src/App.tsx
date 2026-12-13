@@ -1,42 +1,96 @@
-import { Asterisk, Sparkle, Star } from "lucide-react";
+import {
+  Navigate,
+  Route,
+  Routes,
+  Link,
+  Outlet,
+  NavLink,
+} from "react-router-dom";
+import { Compass, Ticket, LogOut, Settings2, UserRound } from "lucide-react";
+import { AdminRoute, ProtectedRoute } from "./components/AuthRoutes";
+import { Brand } from "./components/UI";
+import { useAuth } from "./context/AuthContext";
+import AuthPage from "./pages/AuthPage";
 
-function TicketArtwork() {
+function Layout() {
+  const { user, logout } = useAuth();
   return (
-    <div aria-hidden="true" className="relative mb-10 h-36 w-64">
-      <div className="ticket absolute top-3 left-14 rotate-12 bg-[#bca3ff]">
-        <Asterisk size={72} strokeWidth={3} />
-      </div>
-      <div className="ticket absolute bottom-1 left-4 -rotate-12 bg-[#e2fb82]">
-        <Star size={54} fill="currentColor" strokeWidth={1.5} />
-      </div>
-      <Sparkle
-        className="absolute -left-3 top-2"
-        size={31}
-        fill="currentColor"
-      />
-      <Sparkle
-        className="absolute -right-2 bottom-1"
-        size={22}
-        fill="currentColor"
-      />
-    </div>
+    <>
+      <header className="top">
+        <div className="wrap bar">
+          <Link to="/events">
+            <Brand />
+          </Link>
+          <nav>
+            <NavLink to="/events">
+              <Compass />
+              Explore Events
+            </NavLink>
+            <NavLink to="/my-bookings">
+              <Ticket />
+              My Bookings
+            </NavLink>
+            {user?.role === "ADMIN" && (
+              <NavLink to="/admin/events">
+                <Settings2 />
+                Manage Events
+              </NavLink>
+            )}
+          </nav>
+          <div className="flex items-center gap-3">
+            <span className="account" title={user?.id}>
+              <UserRound />
+              {user?.role === "ADMIN" ? "Admin" : "Member"} ·{" "}
+              {user?.id.slice(-4)}
+            </span>
+            <button
+              aria-label="Log out"
+              title="Log out"
+              className="icon"
+              onClick={logout}
+            >
+              <LogOut />
+            </button>
+          </div>
+        </div>
+      </header>
+      <main className="wrap py-7 sm:py-10">
+        <Outlet />
+      </main>
+    </>
   );
 }
-
 export default function App() {
+  const { user } = useAuth();
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center bg-[#faf8ff] px-6 py-14 text-center text-[#21183a]">
-      <TicketArtwork />
-      <h1 className="text-[clamp(3.75rem,13vw,7.5rem)] leading-none font-black tracking-[-0.075em]">
-        Eventora
-      </h1>
-      <p className="mt-6 max-w-sm text-lg leading-relaxed text-[#554e69] sm:text-xl">
-        Discover live events and book tickets for your next night out.
-      </p>
-      <p className="mt-9 flex items-center gap-2 rounded-full bg-[#eae2ff] px-5 py-2.5 text-xs font-bold tracking-[0.15em] text-[#522ba8] uppercase">
-        <span className="size-2 rounded-full bg-[#7940ec]" />
-        Coming soon
-      </p>
-    </main>
+    <Routes>
+      <Route
+        path="/"
+        element={<Navigate replace to={user ? "/events" : "/login"} />}
+      />
+      <Route path="/login" element={<AuthPage />} />
+      <Route path="/register" element={<AuthPage signup />} />
+      <Route element={<ProtectedRoute />}>
+        <Route element={<Layout />}>
+          <Route path="/events" element={<h1>Explore Events</h1>} />
+          <Route path="/my-bookings" element={<h1>My Bookings</h1>} />
+          <Route element={<AdminRoute />}>
+            <Route path="/admin/events" element={<h1>Manage Events</h1>} />
+          </Route>
+        </Route>
+      </Route>
+      <Route
+        path="*"
+        element={
+          <main className="grid min-h-svh place-content-center gap-6 text-center">
+            <Brand />
+            <h1>Page not found</h1>
+            <Link className="btn" to="/">
+              Back to Eventora
+            </Link>
+          </main>
+        }
+      />
+    </Routes>
   );
 }
