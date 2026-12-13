@@ -13,7 +13,11 @@ it("inserts future demo events once without replacing edits or deleted codes", a
   expect(new Set(events.map((e) => e.category))).toEqual(new Set(categories));
   expect(events.some((e) => !e.availableSeats)).toBe(true);
   for (const e of events)
-    expect(createSchema.strip().safeParse(e).success).toBe(true);
+    expect(
+      createSchema
+        .strip()
+        .safeParse({ ...e, dateTime: e.dateTime.toISOString() }).success,
+    ).toBe(true);
   await Event.updateOne(
     { _id: events[0]!._id },
     { $set: { name: "Keep me", deletedAt: new Date() } },
