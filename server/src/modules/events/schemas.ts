@@ -28,3 +28,25 @@ export const createSchema = z.strictObject({
   availableSeats: z.int().nonnegative(),
 });
 export type CreateEvent = z.infer<typeof createSchema>;
+const price = z
+  .string()
+  .regex(/^\d+$/)
+  .transform(Number)
+  .pipe(z.int().nonnegative());
+const searchText = text.refine((value) => !value.includes("\0"));
+export const filtersSchema = z
+  .strictObject({
+    name: searchText.optional(),
+    venue: searchText.optional(),
+    category: z.enum(categories).optional(),
+    from: instant.optional(),
+    to: instant.optional(),
+    minPricePaise: price.optional(),
+    maxPricePaise: price.optional(),
+  })
+  .refine(({ from, to }) => !from || !to || from <= to)
+  .refine(
+    ({ minPricePaise: min, maxPricePaise: max }) =>
+      min === undefined || max === undefined || min <= max,
+  );
+export type Filters = z.infer<typeof filtersSchema>;
