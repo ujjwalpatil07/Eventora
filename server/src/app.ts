@@ -1,3 +1,4 @@
+import { bookingRoutes } from "./modules/bookings/routes.js";
 import { eventRoutes } from "./modules/events/routes.js";
 import type { JwtSettings } from "./modules/auth/tokens.js";
 import { authRoutes } from "./modules/auth/routes.js";
@@ -14,6 +15,7 @@ export function createApp(clientOrigin?: string, settings?: JwtSettings) {
 
   app.use("/api/auth", authRoutes(settings));
   app.use("/api/events", eventRoutes(settings));
+  app.use("/api/bookings", bookingRoutes(settings));
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok" });
   });

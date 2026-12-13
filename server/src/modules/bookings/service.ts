@@ -45,3 +45,12 @@ export function bookTickets(userId: string, eventId: string, tickets: number) {
     }).save({ session });
   });
 }
+export async function bookingHistory(userId: string) {
+  const bookings = await Booking.find({ userId })
+    .sort({ bookedAt: -1, _id: -1 })
+    .populate("eventId");
+  return bookings.map((booking) => ({
+    ...booking.toJSON({ depopulate: true }),
+    event: booking.eventId,
+  }));
+}
