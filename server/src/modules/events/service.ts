@@ -1,3 +1,5 @@
+import mongoose, { type ClientSession } from "mongoose";
+import { Booking } from "../bookings/booking.js";
 import { HttpError } from "../../middleware/errors.js";
 import { Event } from "./event.js";
 import type { CreateEvent, EditEvent, Filters } from "./schemas.js";
@@ -55,46 +57,82 @@ function notFound() {
   return new HttpError(404, "NOT_FOUND", "Event not found");
 }
 
-export async function updateEvent(id: string, details: EditEvent) {
-  const active = { _id: id, deletedAt: null };
-  // A past start can be retained, never introduced by an edit.
-  const started = details.dateTime.getTime() <= Date.now();
-  const updated = await Event.findOneAndUpdate(
-    { ...active, ...(started && { dateTime: details.dateTime }) },
-    { $set: details },
-    { returnDocument: "after", runValidators: true },
-  ).catch(handleWriteError);
-  if (updated) return updated;
-  if (started && (await Event.exists(active)))
+// Booking and cancellation also write this event. A conflicting commit forces
+// the transaction to retry the booking checks against a fresh snapshot.
+async function ensureUnlocked(id: string, session: ClientSession) {
+  const confirmed = await Booking.exists({
+    eventId: id,
+    status: "confirmed",
+  }).session(session);
+  if (confirmed)
     throw new HttpError(
-      400,
-      "INVALID_INPUT",
-      "A changed start time must be in the future",
+      409,
+      "EVENT_LOCKED",
+      "Confirmed bookings prevent this change",
     );
-  throw notFound();
 }
-export async function deleteEvent(id: string) {
-  const deleted = await Event.findOneAndUpdate(
-    { _id: id, deletedAt: null },
-    { $set: { deletedAt: new Date() } },
-    { returnDocument: "after" },
-  );
-  if (!deleted) throw notFound();
-  return deleted;
+
+export function updateEvent(id: string, details: EditEvent) {
+  return mongoose.connection
+    .transaction(async (session) => {
+      const active = { _id: id, deletedAt: null };
+      const current = await Event.findOne(active).session(session);
+      if (!current) throw notFound();
+      const rescheduled =
+        current.dateTime.getTime() !== details.dateTime.getTime();
+      if (rescheduled || current.venue !== details.venue)
+        await ensureUnlocked(id, session);
+      if (rescheduled && details.dateTime.getTime() <= Date.now())
+        throw new HttpError(
+          400,
+          "INVALID_INPUT",
+          "A changed start time must be in the future",
+        );
+      return Event.findOneAndUpdate(
+        active,
+        { $set: details },
+        { session, returnDocument: "after", runValidators: true },
+      ).orFail(notFound);
+    })
+    .catch(handleWriteError);
 }
-export async function addSeats(id: string, seats: number) {
-  const active = { _id: id, deletedAt: null };
-  // Check the bound in the same write as the increment so concurrent requests cannot overflow.
-  const updated = await Event.findOneAndUpdate(
-    { ...active, availableSeats: { $lte: Number.MAX_SAFE_INTEGER - seats } },
-    { $inc: { availableSeats: seats } },
-    { returnDocument: "after" },
-  );
-  if (updated) return updated;
-  if (!(await Event.exists(active))) throw notFound();
-  throw new HttpError(
-    409,
-    "CAPACITY_OVERFLOW",
-    "Seat count would exceed the safe integer limit",
-  );
+
+export function deleteEvent(id: string) {
+  return mongoose.connection.transaction(async (session) => {
+    await ensureUnlocked(id, session);
+    return Event.findOneAndUpdate(
+      { _id: id, deletedAt: null },
+      { $set: { deletedAt: new Date() } },
+      { session, returnDocument: "after" },
+    ).orFail(notFound);
+  });
+}
+
+export function addSeats(id: string, seats: number) {
+  return mongoose.connection.transaction(async (session) => {
+    const active = { _id: id, deletedAt: null };
+    // Aggregate pipelines require a real ObjectId. Keep room for every outstanding ticket.
+    const [confirmed] = await Booking.aggregate<{ tickets: number }>([
+      {
+        $match: {
+          eventId: new mongoose.Types.ObjectId(id),
+          status: "confirmed",
+        },
+      },
+      { $group: { _id: null, tickets: { $sum: "$tickets" } } },
+    ]).session(session);
+    const ceiling = Number.MAX_SAFE_INTEGER - seats - (confirmed?.tickets ?? 0);
+    const updated = await Event.findOneAndUpdate(
+      { ...active, availableSeats: { $lte: ceiling } },
+      { $inc: { availableSeats: seats } },
+      { session, returnDocument: "after" },
+    );
+    if (updated) return updated;
+    if (!(await Event.exists(active).session(session))) throw notFound();
+    throw new HttpError(
+      409,
+      "CAPACITY_OVERFLOW",
+      "Capacity must leave room to restore all confirmed tickets",
+    );
+  });
 }
