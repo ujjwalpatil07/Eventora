@@ -1,5 +1,6 @@
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import mongoose from "mongoose";
+import { connectDatabase, disconnectDatabase } from "../src/config/database.js";
 import { beforeAll, afterEach, afterAll } from "vitest";
 
 // Opt in once per integration suite. Never read application configuration.
@@ -13,7 +14,7 @@ export function useTestReplicaSet() {
       replSet: { count: 1 },
     });
     uri = replica.getUri(name);
-    await mongoose.connect(uri);
+    await connectDatabase(uri);
   }, 600000);
 
   afterEach(async () => {
@@ -34,7 +35,7 @@ export function useTestReplicaSet() {
 
   afterAll(async () => {
     try {
-      await mongoose.disconnect();
+      await disconnectDatabase();
     } finally {
       await replica?.stop();
     }
