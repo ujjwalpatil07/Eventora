@@ -1,3 +1,4 @@
+import Manage from "./pages/Manage";
 import History from "./pages/History";
 import Explore from "./pages/Explore";
 import {
@@ -77,7 +78,7 @@ export default function App() {
           <Route path="/events" element={<Explore />} />
           <Route path="/my-bookings" element={<History />} />
           <Route element={<AdminRoute />}>
-            <Route path="/admin/events" element={<h1>Manage Events</h1>} />
+            <Route path="/admin/events" element={<Manage />} />
           </Route>
         </Route>
       </Route>
