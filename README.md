@@ -19,6 +19,10 @@ Captured in Chrome using disposable demo accounts and a local replica set. Open 
 
 ![Explore Events with search, filters and available tickets](screenshots/discovery.jpg)
 
+Searching for **Jazz** in **Concert**, with a Bengaluru venue and a ₹500–₹1,000 price range, returns one matching demo event.
+
+![Search and filtering with a single matching concert](screenshots/search-filters.jpg)
+
 | Log in | Register |
 | --- | --- |
 | ![Login screen](screenshots/login.jpg) | ![Create account form](screenshots/registration.jpg) |
@@ -242,10 +246,12 @@ Start with the [requirements](docs/REQUIREMENTS.md) and [roadmap](docs/DEVELOPME
 
 ## My AI Usage
 
-**ChatGPT** contributed to planning the assessment, dividing the work into phases and setting engineering constraints. The planning work identified questions about historical prices, booking ownership and the race between a purchase and an administrative change.
+**ChatGPT** helped break the assignment into acceptance criteria, architecture decisions and prompts for each development phase. The planning work covered how the React client would use the REST API, how to preserve purchase prices and who could cancel a booking. It also identified the race between a purchase and an administrative change. See the [shared ChatGPT conversation](prompts/chatgpt.md).
 
 **Codex** reviewed the brief, created the project documentation and scaffolded both TypeScript packages. It implemented the Express API, Mongoose models, transaction logic, React pages, typed client services and development seeds. It wrote and ran Vitest, Supertest and React Testing Library tests, inspected failures, ran build and quality checks, captured Chrome screenshots and prepared this README and the [test report](test-reports/TEST_REPORT.md).
 
-**Impact on the workflow.** The generated code needed verification. A controlled race let a purchase commit between an admin read and write. That test showed why the service must check bookings again after a write conflict. Another test found that Express could ignore a plain-text request body and proceed with a full cancellation. The fix rejects unexpected payloads. A keyboard test also caught a dialog trying to focus a disabled button. The dialog now focuses the ticket input.
+**How changes were controlled.** [AGENTS.md](AGENTS.md) required a failing test and a separate implementation commit for each functional increment. Manual approvals set the scope for successive phases. Codex ran targeted tests before committing fixes, then checked types, lint, formatting, builds and the full suites. It kept refactoring focused on shared behavior such as list loading, submission locking and confirmation dialogs. The [test report](test-reports/TEST_REPORT.md#test-first-examples) links each example to its Git history.
 
-**Author input pending.** The applicant’s personal reflection and the original [conversation archive](prompts/) still need to be supplied.
+**Benefits and limitations.** AI helped turn edge cases into repeatable tests. A controlled race let a purchase commit between an admin read and write. That test showed why the service must check bookings again after a write conflict. Generated code also needed correction. One test found that Express could ignore a plain-text request body and proceed with a full cancellation. The fix rejects unexpected payloads. A keyboard test caught a dialog trying to focus a disabled button. The dialog now focuses the ticket input.
+
+**Pending author input.** The applicant’s personal reflection and the original [Codex conversations](prompts/codex/) are still outstanding.

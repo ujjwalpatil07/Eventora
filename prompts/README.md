@@ -1,6 +1,7 @@
 # Assessment conversations
 
-This directory currently contains archive instructions only. No session has been exported here yet.
+- [ChatGPT](chatgpt.md) contains the assessment share link provided by the applicant.
+- [Codex](codex/) is pending original conversation exports or public share links. The archive is incomplete.
 
 Save every ChatGPT and Codex session, including planning, in its original exported or saved format under the tool name, or place public share links here. Include other tools used. If a tool cannot export or store history, paste the complete conversation into a file named for that tool.
 

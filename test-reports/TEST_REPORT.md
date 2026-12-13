@@ -14,6 +14,12 @@ Both packages passed TypeScript, ESLint with zero warnings allowed, Prettier che
 
 The server tests exercised Express with Supertest and real disposable MongoDB 8.2.11 replica sets. React Testing Library and user-event exercised the client with controlled HTTP responses at the Axios boundary. The tests cover authorization, rejected input, event management, historical prices, stale search responses, keyboard dismissal, repeat submission and error recovery.
 
+## Authentication and authorization
+
+The [authentication tests](../server/tests/auth.test.ts) verified normalized email uniqueness, private bcrypt hashes, expiring signed sessions and consistent login failures. The server checked the current account role on protected requests, including after a role change or account deletion. An admin claim in a token could not elevate a regular account. The admin seed refused to promote an existing user.
+
+The [navigation tests](../client/src/App.test.tsx) covered the login redirect, return to the requested page, logout and administrator-only navigation. The booking tests verified that a different user, including an administrator, could not cancel the owner’s booking. Personal history excluded other users’ records.
+
 ## Transaction evidence
 
 The [booking suite](../server/tests/bookings.test.ts) checks both HTTP outcomes and persisted state.
@@ -38,6 +44,12 @@ Chrome checked login, discovery, the purchase dialog, history, event management 
 During the submission pass a new member registered, signed in, searched for Jazz, selected two tickets, confirmed the purchase, opened history and cancelled it. The browser observed the cancelled status. A subsequent login check timed out waiting for discovery after logout from history. The admin flow was checked separately from a fresh login. An administrator created Acoustic Sessions, changed its price to ₹900, increased availability from 120 to 125 and confirmed deletion. These browser checks used the React build and Express API with isolated replica sets.
 
 Atlas verification covered the configured connection, replica-set response, ping and HTTP health check. All demo seeding, write scenarios, transaction failures and concurrency checks used isolated databases. The persistent database was excluded from destructive testing.
+
+## Delivery audit
+
+The final review checked the previous full-run output against the local Vitest results for all 19 files and both V8 coverage summaries. No application source or dependencies changed after that run. These counts describe that run.
+
+In a separate signed-in Chrome check using a disposable replica set, the search for Jazz with Concert selected, venue Bengaluru and prices from ₹500 to ₹1,000 returned HTTP 200 and one event card. The [filtered results](../screenshots/search-filters.jpg) show Jazz by the Lake at ₹750.
 
 ## Test-first examples
 
