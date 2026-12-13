@@ -1,8 +1,8 @@
 # Eventora
 
-Eventora is a planned event ticket booking SPA for the Incubyte TDD assessment. Users will discover upcoming events, reserve tickets and cancel eligible bookings. Administrators will manage events and capacity.
+Eventora is an event ticket booking project for the Incubyte TDD assessment. Users can discover upcoming events, reserve tickets and cancel eligible bookings through the API. Administrators manage events and capacity.
 
-**Phase 3 · Event management.** The API supports authentication, event discovery, admin edits, soft deletion and seat additions. The client has typed event services, a session provider and route guards. The landing screen remains the only page. Bookings, cancellation and full screens are pending.
+**Phase 4 · Backend complete.** All eleven assessment endpoints and the supplementary admin listing are implemented. The client has typed API services, a session provider and route guards. The landing screen remains the only page. The full React screens are scheduled for Phase 5.
 
 ## Stack
 
@@ -58,7 +58,7 @@ Generate a secret locally with `node -e "console.log(require('node:crypto').rand
 
 ### Run
 
-From the root in separate terminals, run `npm run dev --prefix server` and `npm run dev --prefix client`. Open [Eventora](http://localhost:5173) and check `Invoke-RestMethod http://localhost:5000/api/health`. The expected JSON is `{"status":"ok"}`. This public liveness check is separate from the eleven planned business endpoints. The listener starts only after replica-set verification. Use Ctrl+C to stop the processes.
+From the root in separate terminals, run `npm run dev --prefix server` and `npm run dev --prefix client`. Open [Eventora](http://localhost:5173) and check `Invoke-RestMethod http://localhost:5000/api/health`. The expected JSON is `{"status":"ok"}`. This public liveness check is separate from the eleven business endpoints. The listener starts after replica-set verification and index initialization for users, events and bookings. Use Ctrl+C to stop the processes.
 
 ### Authentication
 
@@ -124,7 +124,39 @@ Creation returns 201 with the event in `data`, including its ID, normalized code
 - `POST /api/events/:id/add-seats` with `{"seats":50}` atomically adds 50 seats, returning the new total in `data.availableSeats`.
 - `DELETE /api/events/:id` sets deletedAt. The event code stays reserved and subsequent mutations return 404.
 
-**Pending Phase 4** — Confirmed bookings must lock deletion and venue/start changes. Booking and deletion need transactional race tests. Price changes must preserve booking snapshots, and seat additions must reserve enough space for all possible cancellations.
+While any booking is confirmed, deleting the event or changing its venue or start returns 409 EVENT_LOCKED. Price edits apply to new purchases. Adding seats reserves enough capacity for every confirmed ticket to be restored safely.
+
+### Booking and cancellation
+
+Use the same Bearer header as discovery. Both roles may buy tickets. Pass only the inputs below. The server derives the owner from authentication and reads the price from MongoDB.
+
+| Operation | Input | Success |
+| --- | --- | --- |
+| `POST /api/events/:id/book` | Event ID and `{"tickets":2}` | 201 with a confirmed booking in `data` |
+| `GET /api/bookings/me` | No body or query | 200 with the caller's history in `data`, newest first |
+| `POST /api/bookings/:id/cancel` | Booking ID, no body or query | 200 with the retained cancelled booking in `data` |
+
+For example, buying two ₹250 tickets yields a response like this.
+
+```json
+{
+  "data": {
+    "id": "000000000000000000000003",
+    "userId": "000000000000000000000001",
+    "eventId": "000000000000000000000002",
+    "tickets": 2,
+    "unitPricePaise": 25000,
+    "totalPricePaise": 50000,
+    "status": "confirmed",
+    "bookedAt": "2030-03-01T12:00:00.000Z",
+    "cancelledAt": null
+  }
+}
+```
+
+The [booking client](client/src/services/bookings.ts) unwraps responses via `bookTickets(eventId, 2)`, `myBookings()` and `cancelBooking(bookingId)`. Each history item adds the current event record, even after soft deletion. Display the booking's unit and total prices. Offer cancellation only for confirmed records while the event start is strictly in the future. The server checks ownership, time and status again. Cancellation sets status to `cancelled`, fills cancelledAt and restores the full quantity once.
+
+Each booking or cancellation commits both writes together. Competing operations write the same event document, so a conflicting transaction retries against fresh state. See the [write protocols](docs/ARCHITECTURE.md) and [error codes](docs/API_SPECIFICATION.md). Refresh availability and history after a successful change or inventory conflict.
 
 ### Tests and quality checks
 
@@ -150,10 +182,10 @@ Start with the [requirements](docs/REQUIREMENTS.md) and [roadmap](docs/DEVELOPME
 ## My AI Usage
 
 - **ChatGPT** contributed to the initial project plan and engineering constraints.
+- **Phase 4** — Codex wrote booking and cancellation tests, transactional services and typed client calls. The controlled race tests let a purchase commit just before an admin write. They exposed the missing conflict checks and verified that retrying the transaction rechecks confirmed bookings.
 - **Phase 3** — Codex wrote integration tests and implemented event operations and typed client calls. The tests covered concurrent code conflicts and inventory changes. Type checking caught an incompatibility in the Mongoose date comparison helpers after the discovery tests passed, so the service now constructs the date range directly.
 - **Phase 2** — Codex wrote registration, login, authorization, admin provisioning and browser session tests and implementations from the ChatGPT-assisted plan. Testing role changes with one token confirmed why the server must check the current account on each request. The first provider test run stopped at the missing module, so the separate Axios tests provided the initial checks of browser session behavior.
 - **Codex** reviewed the assessment and role description, prepared the Phase 0 documents and initialized the repository. In Phase 1 it configured both packages, wrote tests and implementations for health, HTTP safeguards, configuration, the landing screen and client errors, exercised transactions and prepared CI.
 - **Phase 1 reflection** — The first stricter URL validator also rejected localhost. The positive environment test exposed that regression before commit. Checking actual package resolutions also revealed a test driver advisory and a peer mismatch, which informed the dependency choices.
-- **Workflow reflection so far** — Planning surfaced a race between event deletion and booking. The design now requires both operations to write the same event and includes a test for that race. Implementation and verification are still pending.
 
 Update this section with actual uses, corrections and personal reflections throughout development. [Conversation archive](prompts/) pending original sessions or public links.

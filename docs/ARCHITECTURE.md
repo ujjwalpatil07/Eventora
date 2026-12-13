@@ -22,14 +22,14 @@ Build unique indexes before accepting writes. Translate duplicate key failures o
 
 ## Write protocols
 
-Phase 3 uses conditional single-document writes on active events. Seat additions require availableSeats ≤ Number.MAX_SAFE_INTEGER − seats in the same update as the increment. The transaction protocols below are Phase 4 work. They depend on the booking model, including the checks for confirmed bookings, reserved cancellation capacity, historical prices and races with deletion.
+All inventory changes and protected admin writes contend on the same event document. The Mongoose connection transaction helper retries transient write conflicts, repeating the booking checks on each attempt. No external side effects run inside the callback. History populates the linked event without filtering deletedAt and retains the original eventId and captured amounts.
 
 Use one session for every operation within each transaction. Await operations sequentially. Retry transient conflicts through the transaction helper with fresh reads and time checks. Abort on failed conditions. Respond only after commit.
 
 - **Book** — In a transaction, atomically decrement by the validated quantity only where ID matches, deletedAt is null, dateTime is strictly future and availableSeats ≥ tickets. Use the returned event for the price snapshot. Check total, insert confirmed booking with authenticated user and booking time. Abort both changes on any failure.
 - **Cancel** — In a transaction, conditionally change only the owner's confirmed booking to cancelled with cancelledAt. Increment the linked event by the stored quantity only if still before start and addition is safe. Abort on either miss. The status predicate permits one restoration even with concurrent requests.
 - **Delete or change venue/start** — In a transaction check for confirmed bookings and reject restricted changes if any exist. Write the same active event document used by booking. A competing booking forces a write conflict or fails its active-event predicate. Recheck on retry. Set deletedAt for deletion. Price edits leave booking snapshots intact.
-- **Add seats** — In a transaction, check that available seats plus all confirmed ticket counts plus the increment fit a safe integer. This reserves room for every cancellation. Atomically increment the active event with an overflow guard. Ordinary edits never replace inventory.
+- **Add seats** — Sum confirmed tickets for this event within the transaction. The atomic increment matches only if availableSeats ≤ Number.MAX_SAFE_INTEGER − increment − confirmed tickets. This reserves room for every cancellation. Ordinary edits never replace inventory.
 
 ## Trust boundaries
 

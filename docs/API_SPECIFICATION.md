@@ -2,7 +2,7 @@
 
 Paths and access follow the assessment. Field names, validation limits, range boundaries and response conventions below are Eventora decisions.
 
-Phase 3 implements authentication and event operations. Booking, history, cancellation and EVENT_LOCKED responses are scheduled for Phase 4.
+Phase 4 implements the eleven mandatory operations and one supplementary admin listing. All booking calls require a Bearer token and derive the owner from the authenticated account.
 
 ## Wire format
 
@@ -23,7 +23,7 @@ All listed fields required unless marked optional. Trim non-password strings and
 
 ## Operations
 
-Both discovery routes exclude deleted and started events, include sold-out events and sort by start then ID ascending. History includes both statuses, newest first. A dash indicates no body or query.
+Both discovery routes exclude deleted and started events, include sold-out events and sort by start then ID ascending. History includes both statuses, ordered by bookedAt then ID descending. A dash indicates no body or query.
 
 | Method and path | Access | Input | Success data | Specific failures |
 | --- | --- | --- | --- | --- |
@@ -41,6 +41,12 @@ Both discovery routes exclude deleted and started events, include sold-out event
 | POST /api/bookings/:id/cancel | Member, owner only | — | 200 Booking (cancelled) | 403 NOT_OWNER, 409 ALREADY_CANCELLED, EVENT_STARTED or CAPACITY_OVERFLOW |
 
 `GET /api/events/admin` is a supplementary Eventora endpoint. It includes started and past events, excludes deleted events and uses the same ascending start and ID order as discovery. Admins using either discovery route still see only upcoming events.
+
+## Booking integration
+
+Send only `{"tickets":2}` when booking. A successful purchase returns a confirmed Booking with cancelledAt set to null. Repeated orders are separate purchases. A cancellation takes the booking ID and an empty request and returns the complete Booking with cancelled status and a UTC cancelledAt. The server accepts neither a partial quantity nor an ownership override.
+
+For history, use unitPricePaise and totalPricePaise from each booking. The nested event reflects current details, which can include a new price or a deletion timestamp. An owner can cancel only a confirmed booking before event.dateTime. The exact start instant is closed for purchases and cancellations. Recheck history after a conflict. A repeated cancellation returns `409` with `{"error":{"code":"ALREADY_CANCELLED","message":"Booking is already cancelled"}}`.
 
 ## Common failures
 

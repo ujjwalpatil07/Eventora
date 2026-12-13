@@ -1,6 +1,6 @@
 # Test plan
 
-Follow [RED, GREEN and REFACTOR](../AGENTS.md) for each behavior. These are planned checks. No tests have run in Phase 0.
+Follow [RED, GREEN and REFACTOR](../AGENTS.md) for each behavior. The backend and typed API services have automated tests through Phase 4. Full SPA interactions remain scheduled for Phases 5–6.
 
 ## Harness
 
@@ -28,7 +28,8 @@ Release concurrent requests together against the same fixture. Inspect HTTP resu
 
 - Two buyers request the last seat. Expect one confirmation, one conflict and zero remaining seats.
 - Two cancellations target one confirmed booking. Expect one success, one conflict and one restoration.
-- Race deletion against booking. Accept deletion with no sale or a confirmed booking on a live event. Never allow both deletion and a sale.
+- In the isolated booking suite, delay the first admin write at the MongoDB driver boundary until a real booking commits. Deletion, venue and start changes must each retry and return EVENT_LOCKED. Never allow both deletion and a sale.
+- Run a booking, a cancellation and a seat addition together. Reconcile final availability with the outstanding tickets. Check the safe integer boundary with confirmed and cancelled records.
 - Force a booking insert failure after decrement and a restoration failure after status change inside real transactions using test-only model failures. Verify original stock and records survive both aborts.
 
 Record suite commands, environment, counts, failures, coverage and manual checks against the tested revision. Review uncovered business branches before chasing percentages.
