@@ -387,3 +387,74 @@ describe("deletion", () => {
     await remove(id).send({ force: true }).expect(400);
   });
 });
+const add = (id: string, seats: unknown, token = admin) =>
+  api
+    .post(path + "/" + id + "/add-seats")
+    .set("Authorization", token)
+    .send({ seats });
+describe("inventory", () => {
+  it("adds to a sold-out event and returns the updated event", async () => {
+    const id = await createId({ availableSeats: 0 });
+    const { body } = await add(id, 50).expect(200);
+    expect(body.data).toMatchObject({ ...input, id, availableSeats: 50 });
+    expect(await collection().findOne(byId(id))).toMatchObject({
+      availableSeats: 50,
+    });
+  });
+  it("checks admin access before adding seats", async () => {
+    const id = await createId();
+    await api
+      .post(path + "/" + id + "/add-seats")
+      .send({ seats: 3 })
+      .expect(401);
+    await add(id, 3, member).expect(403);
+    expect(await collection().findOne(byId(id))).toMatchObject({
+      availableSeats: 30,
+    });
+  });
+  it("rejects nonpositive, unsafe, malformed and unexpected input", async () => {
+    const id = await createId();
+    for (const value of [
+      0,
+      -1,
+      0.1,
+      2 ** 53,
+      "3",
+      null,
+      undefined,
+      { $gt: 0 },
+    ]) {
+      const { body } = await add(id, value).expect(400);
+      expect(body.error.code).toBe("INVALID_INPUT");
+    }
+    await add(id, 3).send({ availableSeats: 400 }).expect(400);
+    expect(await collection().findOne(byId(id))).toMatchObject({
+      availableSeats: 30,
+    });
+  });
+  it("rejects malformed ids and missing or deleted events", async () => {
+    await add("bad", 1).expect(400);
+    await add(missing, 1).expect(404);
+    const id = await createId();
+    await remove(id).expect(200);
+    await add(id, 1).expect(404);
+  });
+  it("preserves every concurrent increment", async () => {
+    const id = await createId();
+    await Promise.all([1, 2, 5, 11].map((seats) => add(id, seats).expect(200)));
+    expect(await collection().findOne(byId(id))).toMatchObject({
+      availableSeats: 49,
+    });
+  });
+  it("allows exactly one concurrent addition at the safe limit", async () => {
+    const id = await createId({ availableSeats: Number.MAX_SAFE_INTEGER - 1 });
+    const results = await Promise.all([add(id, 1), add(id, 1)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(results.find((r) => r.status === 409)?.body.error.code).toBe(
+      "CAPACITY_OVERFLOW",
+    );
+    expect(await collection().findOne(byId(id))).toMatchObject({
+      availableSeats: Number.MAX_SAFE_INTEGER,
+    });
+  });
+});
