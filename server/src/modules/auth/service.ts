@@ -1,9 +1,8 @@
 import { issueToken, type JwtSettings } from "./tokens.js";
-import type { Credentials } from "./schemas.js";
+import { signupSchema, type Signup, type Credentials } from "./schemas.js";
 import bcrypt from "bcrypt";
 import { HttpError } from "../../middleware/errors.js";
 import { User, publicUser } from "./user.js";
-import type { Signup } from "./schemas.js";
 
 export async function register({ name, email, password }: Signup) {
   const passwordHash = await bcrypt.hash(password, 12);
@@ -36,4 +35,32 @@ export async function login(
     user: publicUser(user),
     ...issueToken(user._id.toString(), settings),
   };
+}
+
+export async function seedAdmin(input: unknown) {
+  const { name, email, password } = signupSchema.parse(input);
+  const passwordHash = await bcrypt.hash(password, 12);
+  const now = new Date();
+  // Only insert new accounts. Even timestamps must stay unchanged on a match.
+  const account = await User.findOneAndUpdate(
+    { email },
+    {
+      $setOnInsert: {
+        name,
+        email,
+        passwordHash,
+        role: "ADMIN",
+        createdAt: now,
+        updatedAt: now,
+      },
+    },
+    { upsert: true, returnDocument: "after", timestamps: false },
+  );
+  if (account.role !== "ADMIN")
+    throw new HttpError(
+      409,
+      "EMAIL_TAKEN",
+      "Refusing to promote an existing user.",
+    );
+  return publicUser(account);
 }
